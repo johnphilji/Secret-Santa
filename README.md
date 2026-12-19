@@ -2,6 +2,8 @@
 
 <p align="center">A Secret Santa for big families, played inside a 3D snow globe.<br>Everyone joins on their own phone, and brothers and sisters never draw each other.</p>
 
+<p align="center"><a href="https://secret-santa-aab95.web.app"><b>Open the live site</b></a></p>
+
 <p align="center"><img src="docs/home.jpg" alt="A snow globe in a moonlit pine forest, with Santa's sleigh crossing the moon and a letter listing the cousins by house" width="100%"></p>
 
 ## How a game goes
