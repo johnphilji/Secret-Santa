@@ -6,7 +6,7 @@
 //   assignments/<user> who that player buys for, readable only by that player
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { getFirestore, connectFirestoreEmulator, doc, collection, onSnapshot, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, deleteDoc, writeBatch } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { getFirestore, connectFirestoreEmulator, doc, collection, onSnapshot, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const COLORS = ['#1b7d66', '#c9541f', '#3566c4', '#8746ab', '#a86c00', '#c23565', '#47802f', '#1d7f97', '#8b5a3c', '#5458bd', '#7a6a1a', '#b0447f'];
 const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -223,7 +223,12 @@ const draw = async e => {
   if (game.status === 'open' && !await sure(`Shake the globe for ${players.length} cousins?`, 'The list closes and everyone gets their name right away. Check that nobody is missing.', 'Shake it')) return;
   attempt(async () => {
     // Close the list first, then read it fresh, so nobody can slip in half way.
-    if (game.status !== 'drawing') await updateDoc(ref, { status: 'drawing' });
+    // A transaction never waits offline and goes through later, so a second device can't redraw names already handed out.
+    await runTransaction(db, async t => {
+      const now = (await t.get(ref)).data().status;
+      if (!['open', 'drawing'].includes(now)) throw new Error('!The names are already drawn, so nothing was changed.');
+      t.update(ref, { status: 'drawing' });
+    });
     const round = (await getDocFromServer(ref)).data().round + 1;
     const ps = (await getDocsFromServer(collection(db, 'players'))).docs.map(d => ({ id: d.id, name: d.data().name, fam: d.data().fam }));
     const c = SantaDraw.circle(ps);
