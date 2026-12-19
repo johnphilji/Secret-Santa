@@ -80,7 +80,28 @@ dialog{border:9px solid transparent;border-radius:3px;background:linear-gradient
 dialog h2{font-size:38px;margin-bottom:8px}dialog .acts{justify-content:flex-end;min-height:0;margin-top:24px;gap:10px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,160px);background:var(--pine);color:#fff;font-weight:700;border-radius:4px;padding:13px 22px;box-shadow:0 10px 30px #0006;transition:transform .3s;width:max-content;max-width:calc(100vw - 32px)}#toast.on{transform:translate(-50%,0)}
 
+/* Music button */
+#note{position:fixed;right:14px;bottom:14px;width:48px;height:48px;min-height:0;padding:0;border-radius:50%;background:var(--pine);color:#ffe6ad;display:grid;place-items:center;box-shadow:0 0 0 2px #ffe6ad,0 6px 16px #0005}#note:hover{background:#14503a}
+#note svg{width:24px;height:24px}#note .bar{display:none}#note.off{color:#c9d8d4;box-shadow:0 0 0 2px #c9d8d4,0 6px 16px #0005}#note.off .bar{display:block}
+
+/* Motion. Everything here is switched off for people who ask their device for less movement. */
+#garland{animation:hang 1.3s cubic-bezier(.2,1.3,.4,1) both}@keyframes hang{from{transform:translateY(-120px)}}
+.hero h1{animation:write 1.5s .25s cubic-bezier(.5,0,.3,1) both}@keyframes write{from{clip-path:inset(-20% 100% -30% -5%)}to{clip-path:inset(-20% -5% -30% -5%)}}
+.hero p{animation:rise .8s 1.1s both}@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.letter{animation:post 1.1s .2s cubic-bezier(.2,1.1,.3,1) both}@keyframes post{from{opacity:0;transform:translateY(90px) rotate(3deg)}}
+.post{animation:stamp .45s 1.25s cubic-bezier(.3,0,.2,1.5) both}@keyframes stamp{from{opacity:0;transform:scale(2.2) rotate(14deg)}}
+.main,.white{position:relative;overflow:hidden}.main:not(:disabled)::after,.white::after{content:"";position:absolute;inset:0 auto 0 0;width:70px;background:linear-gradient(100deg,transparent,#fff6,transparent);transform:translateX(-90px);animation:glint 5.5s 2s infinite}@keyframes glint{0%,70%{transform:translateX(-90px)}100%{transform:translateX(720px)}}
+.away #sh{animation:rise .7s both}.away #sp{animation:rise .7s .2s both}.away .acts button{animation:rise .6s .5s both}
+button.kid{transition:transform .18s}button.kid:hover{transform:rotate(-3deg) translateY(-2px)}
+dialog[open]{animation:open .35s cubic-bezier(.2,1.3,.4,1)}@keyframes open{from{opacity:0;transform:translateY(26px) scale(.94)}}
+#fly{position:fixed;left:0;top:27%;width:190px;color:#0a2530;opacity:0;pointer-events:none}#fly svg{display:block;overflow:visible}#team{animation:trot .55s ease-in-out infinite alternate}@keyframes trot{to{transform:translateY(-1.500px)}}
+#fly.go{animation:fly 17s linear}@keyframes fly{0%{opacity:1;transform:translate(-220px,90px) rotate(-9deg)}50%{transform:translate(46vw,-12px) rotate(0)}100%{opacity:1;transform:translate(106vw,-110px) rotate(-7deg)}}
+#fly b{position:absolute;left:0;top:26px;width:5px;height:5px;border-radius:50%;background:#ffe6ad;animation:dust 1.8s linear infinite}#fly b:nth-of-type(2){animation-delay:-.3s}#fly b:nth-of-type(3){animation-delay:-.6s}#fly b:nth-of-type(4){animation-delay:-.9s}#fly b:nth-of-type(5){animation-delay:-1.2s}#fly b:nth-of-type(6){animation-delay:-1.500s}#fly b:nth-of-type(2n){top:32px}
+@keyframes dust{from{opacity:1}to{opacity:0;transform:translate(-90px,26px) scale(.3)}}
+#star{position:fixed;width:130px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,#fff);opacity:0;pointer-events:none}#star.go{animation:shoot 1.1s ease-in}@keyframes shoot{0%{opacity:0;transform:rotate(24deg) translateX(0) scaleX(.2)}25%{opacity:1}100%{opacity:0;transform:rotate(24deg) translateX(300px)}}
+
 @media(max-width:860px){
+#fly{width:130px;top:32%}footer{padding-bottom:84px}
 main{display:block;padding:0}
 .hero{position:relative;height:min(86svh,690px);min-height:500px;padding:88px 20px 58px;text-align:center;align-items:center}#hole{width:100%}.hero p{font-size:18px}
 .drift{left:0;width:100%;height:86px}#moon{left:84%;top:34.5%}.away #moon{left:86%;top:50%}

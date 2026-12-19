@@ -28,13 +28,6 @@ const ask = (title, text, buttons, ...body) => new Promise(done => {
 });
 const sure = async (title, text, yes) => await ask(title, text, [['Cancel', ''], [yes, 'yes']]) === 'yes';
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-let quiet = store.get('quiet') === '1', ac;
-const bell = (f, at = 0, vol = .12, len = 1.6) => {
-  if (quiet) return;
-  try { ac ||= new AudioContext(); ac.resume(); const t = ac.currentTime + at; [[1, 1], [2.76, .35], [5.4, .12]].forEach(([m, v]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + len / m); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len); }); } catch {}
-};
-const muteText = () => $('mute').textContent = quiet ? 'Turn sound on' : 'Turn sound off';
-$('mute').onclick = () => { quiet = !quiet; store.set('quiet', quiet ? '1' : ''); muteText(); bell(1047); }; muteText();
 const day = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) : ''; };
 const clean = s => s.trim().replace(/\s+/g, ' ').slice(0, 24);
 const wait = ms => new Promise(r => setTimeout(r, calm ? Math.min(ms, 300) : ms));
@@ -118,21 +111,21 @@ const back = () => { shown = false; document.body.classList.remove('away'); Scen
 const storm = async () => {
   if (playing) return; playing = true; if ($('dlg').open) $('dlg').close();
   show('Shaking the globe', 'It is happening for everyone right now.'); Scene.mode('storm', $('stage')); Scene.storm(true);
-  [0, .25, .5, .75, 1.1, 1.35, 1.6, 2, 2.3, 2.6, 3, 3.2, 3.4, 3.6].forEach((t, i) => bell([784, 988, 1175, 1568, 1319][i % 5], calm ? i * .03 : t, .05, .8));
+  Sound.duck(.12, 9); Sound.play(calm ? 'join' : 'storm');
   await wait(1900); $('sh').textContent = 'Keeping siblings apart'; $('sp').textContent = 'Checking every house in the village.';
   await wait(1900); $('sh').textContent = `Wrapping ${players.length} secrets`; $('sp').textContent = 'Yours is nearly ready.';
-  await wait(1500); $('flash').classList.add('on'); bell(1047); bell(1568, .12); bell(2093, .24, .1); setTimeout(() => $('flash').classList.remove('on'), 1400);
+  await wait(1500); $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 1400);
   await wait(240); Scene.storm(false); playing = false; back(); scrollTo(0, 0);
 };
 const openGift = () => {
   if (!me || mine?.round !== game.round) { loadGift(); return toast('Your gift is still being wrapped. Try again in a moment.'); }
-  Scene.wrap(color(me.fam)); Scene.mode('gift', $('stage'));
+  Scene.wrap(color(me.fam)); Scene.mode('gift', $('stage')); if (!calm) Sound.play('land');
   show(`${me.name}, this is for you`, 'Make sure nobody else can see your screen.', '', '', [h('button', { class: 'white', id: 'open', onclick: reveal }, 'Unwrap it'), h('button', { class: 'text', onclick: close }, 'Later')]); $('open').focus({ preventScroll: true });
 };
 const close = () => { back(); render(); };
 const factText = () => [day(game.date) && `Swap day is ${day(game.date)}.`, game.budget && `Budget: ${game.budget}.`].filter(Boolean).join(' ');
 const reveal = () => {
-  Scene.unwrap(); [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => bell(f, i * .09, .11, 2.2));
+  Scene.unwrap(); Sound.hush('storm'); Sound.duck(.3, 5); Sound.play('unwrap');
   show('You are the Secret Santa for', '', mine.to, factText(), [h('button', { class: 'white', id: 'shut', onclick: close }, 'Got it, hide it')]); $('shut').focus({ preventScroll: true });
   if (me.opened !== game.round) updateDoc(doc(db, 'players', user.uid), { opened: game.round }).catch(e => console.warn('opened', e.code));
 };
@@ -173,7 +166,7 @@ const joinForm = edit => {
     e.preventDefault(); const n = clean(name.value); if (!n) return name.focus(); if (!pick) return toast('Choose your house first');
     if (players.some(p => p.id !== user.uid && p.name.toLowerCase() === n.toLowerCase())) return toast(`There is already a ${n}. Add an initial to tell you apart.`);
     const ref = doc(db, 'players', user.uid), c = isHost() ? code : heldCode();
-    if (await attempt(() => edit ? updateDoc(ref, { name: n, fam: pick }) : setDoc(ref, { name: n, fam: pick, code: c, acct: user.displayName || '', opened: 0 }), e.submitter)) { editing = false; bell(1319, 0, .06, .7); bell(1568, .1, .06, .9); render(); }
+    if (await attempt(() => edit ? updateDoc(ref, { name: n, fam: pick }) : setDoc(ref, { name: n, fam: pick, code: c, acct: user.displayName || '', opened: 0 }), e.submitter)) { editing = false; Sound.play('join'); render(); }
   };
   return h('form', { class: 'box', id: 'join', onsubmit: submit }, h('label', { class: 'f' }, 'Your name', name),
     h('fieldset', { class: 'pick' }, h('legend', {}, 'Your house (the same one as your brothers and sisters)'), ...opts.map(f => h('label', { css: tone(f.c) }, h('input', { type: 'radio', name: 'fam', id: 'r-' + f.id, value: f.id, checked: f.id === pick, onchange: () => pick = f.id }), art(HOUSE, tone(f.c)), f.name))),

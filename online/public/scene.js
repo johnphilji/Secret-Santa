@@ -177,6 +177,32 @@ const Scene = (() => {
     for (const [id, h] of houses) if (!keep.has(id)) { free(h.home); h.men.forEach(free); h.tag.remove(); houses.delete(id); }
   };
 
+  /* A toy train round the tree, and smoke from its funnel and the chimneys */
+  const TR = .79, train = []; let cheer = 0, tra = 0;
+  {
+    for (const q of [-.035, .035]) { const c = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, x = Math.sin(a) * (TR + q), z = Math.cos(a) * (TR + q); c.push(new T.Vector3(x, ground(x, z) + .012, z)); } inside.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(c, true), 120, .006, 5, true), new T.MeshStandardMaterial({ color: lin('#8a6a4a'), roughness: .6 }))); }
+    const wheel = (x, z, r) => part(new T.CylinderGeometry(r, r, .016, 14), '#2b2226', x, r, z, 0, 0, Math.PI / 2), wheels = (zs, r) => zs.flatMap(z => [wheel(-.042, z, r), wheel(.042, z, r)]);
+    const car = (c, load) => [part(B(.085, .05, .15), c, 0, .055), part(B(.095, .012, .16), '#f2c877', 0, .084), part(B(.016, .014, .05), '#2b2226', 0, .04, .095), ...wheels([-.048, .048], .022), ...load];
+    const box = (c, rib, z, s) => [part(B(s, s, s), c, 0, .088 + s / 2, z), part(B(s * 1.03, s * 1.03, s * .25), rib, 0, .088 + s / 2, z), part(Sp(s * .2), rib, 0, .095 + s, z)];
+    const cars = [
+      [part(new T.CylinderGeometry(.038, .038, .13, 18), '#c21f35', 0, .085, .035, Math.PI / 2), part(new T.CylinderGeometry(.04, .04, .014, 18), '#f2c877', 0, .085, .1, Math.PI / 2), part(B(.09, .115, .07), '#14604a', 0, .1, -.06), part(B(.108, .014, .09), '#fbfdff', 0, .163, -.06), part(new T.CylinderGeometry(.018, .011, .05, 12), '#2b2226', 0, .14, .07), part(Sp(.016), '#f2c877', 0, .125, .02), part(B(.084, .03, .2), '#2b2226', 0, .04), part(new T.ConeGeometry(.045, .05, 4), '#f2c877', 0, .03, .115, Math.PI / 2, Math.PI / 4), ...wheels([-.06, 0, .055], .026)],
+      car('#14604a', [...box('#f4c24d', '#c21f35', -.035, .06), ...box('#ffffff', '#3566c4', .04, .048)]),
+      car('#c21f35', [part(new T.ConeGeometry(.04, .07, 12), '#1d6b4c', 0, .125), part(new T.ConeGeometry(.03, .06, 12), '#1d6b4c', 0, .165), part(Sp(.01), '#ffe9a8', 0, .2)]),
+      car('#3566c4', [...box('#c21f35', '#ffffff', -.035, .056), ...box('#8746ab', '#f4c24d', .038, .05)])];
+    cars.forEach((p, i) => { const m = solid(merge(p)); m.scale.setScalar(1.15); inside.add(m); train.push(m); });
+    const g = points(1, true); g.pos.setXYZ(0, 0, .085, .13); g.tint(0, '#ffe2a0'); g.dat.setXY(0, .28, .8); g.touch(); train[0].add(g);
+  }
+  const PN = 64, puffs = points(PN, false), pf = Array.from({ length: PN }, () => ({ t: 9, life: 1 })); puffs.renderOrder = 2; inside.add(puffs); let pn = 0, pt = 0;
+  for (let i = 0; i < PN; i++) { puffs.tint(i, '#f1f5fb'); puffs.dat.setXY(i, 0, 0); }
+  const pv = new T.Vector3(), puff = (o, x, y, z, s) => { pv.set(x, y, z).applyQuaternion(o.quaternion).multiplyScalar(o.scale.x).add(o.position); pf[pn++ % PN] = { x: pv.x, y: pv.y, z: pv.z, t: 0, life: rnd(1.3, 2), s }; };
+  const stepTrain = dt => {
+    tra += dt * (storming ? 1.5 : .32);
+    train.forEach((m, i) => { const a = tra - i * .262, x = Math.sin(a) * TR, z = Math.cos(a) * TR; m.position.set(x, ground(x, z) + .014 + (storming ? Math.abs(Math.sin(timeU.value * 20 + i)) * .03 : 0), z); m.rotation.y = a + Math.PI / 2; });
+    if (calm) return;
+    if ((pt += dt) > .2) { pt = 0; puff(train[0], 0, .18, .07, .6); const hs = [...houses.values()]; if (hs.length && Math.random() < .75) { const h = hs[Math.random() * hs.length | 0].home; if (h.scale.x > .3) puff(h, .15, .78, -.07, 1); } }
+    pf.forEach((p, i) => { p.t += dt; const k = p.t / p.life; if (k < 1) { puffs.pos.setXYZ(i, p.x + Math.sin(p.t * 2 + i) * .03 + k * .06, p.y + p.t * .17, p.z); puffs.dat.setXY(i, (.06 + k * .13) * p.s, .6 * (1 - k) * Math.min(1, k * 8)); } else puffs.dat.setXY(i, 0, 0); }); puffs.touch();
+  };
+
   /* Snow in the globe, snow outside, and the comets of the draw */
   const N = 1500, snow = points(N, false), vel = new Float32Array(N * 3); snow.renderOrder = 3; globe.add(snow);
   const drop = (i, any) => { const a = rnd(0, 6.28), r = Math.sqrt(Math.random()) * 1.9, y = any ? rnd(-.6, 1.9) : rnd(1.1, 2); const lim = Math.sqrt(Math.max(.1, 4.4 - y * y)); const q = Math.min(r, lim); snow.pos.setXYZ(i, Math.cos(a) * q, y, Math.sin(a) * q); vel[i * 3] = vel[i * 3 + 1] = vel[i * 3 + 2] = 0; };
@@ -264,10 +290,10 @@ const Scene = (() => {
   let mode = 'setup', hole = document.getElementById('hole'), ease = 1, cur = null, W = 0, H = 0;
   const setMode = (m, el) => { if (hole !== el) ease = calm ? 1 : 0; mode = m; hole = el; world.visible = m !== 'gift'; giftWorld.visible = m === 'gift'; labels.hidden = m === 'gift'; if (m === 'gift') cur = null; };
   const size = () => { if (W === innerWidth && H === innerHeight) return; W = innerWidth; H = innerHeight; R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75)); R.setSize(W, H, false); cam.aspect = W / H; };
-  let drag = null;
-  canvas.addEventListener('pointerdown', e => { if (mode === 'gift') return; drag = e.clientX; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
+  let drag = null, tap = 0, tapT = 0;
+  canvas.addEventListener('pointerdown', e => { if (mode === 'gift') return; drag = tap = e.clientX; tapT = e.timeStamp; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; });
   canvas.addEventListener('pointermove', e => { if (drag === null) return; const d = e.clientX - drag; drag = e.clientX; vspin = d * .006; spin += vspin; if (!calm) agit = Math.min(.8, agit + Math.abs(d) * .004); });
-  for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { drag = null; canvas.style.cursor = ''; });
+  for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { if (n === 'pointerup' && drag !== null && Math.abs(e.clientX - tap) < 8 && e.timeStamp - tapT < 400 && !storming) { const b = hole.getBoundingClientRect(); if (e.clientY > b.top && e.clientY < b.bottom) { if (!calm) { agit = .75; shake = .5; cheer = timeU.value + 1.6; } Sound.play('shake'); } } drag = null; canvas.style.cursor = ''; });
   let last = performance.now(); const tv = new T.Vector3(), TAN = Math.tan(FOV * Math.PI / 360);
   const frame = now => {
     requestAnimationFrame(frame); const dt = Math.min(.04, (now - last) / 1000); last = now; size();
@@ -285,13 +311,15 @@ const Scene = (() => {
       if (storming) { agit = 1; shake = Math.min(1, shake + dt * 2); vspin += (.05 - vspin) * dt; } else { agit *= Math.exp(-dt * .9); if (agit < .02) agit = 0; shake *= Math.exp(-dt * 4); if (drag === null) vspin += ((calm ? 0 : .0022) - vspin) * Math.min(1, dt * 1.6); }
       if (drag === null) spin += vspin * dt * 60; inside.rotation.y = spin;
       const t = timeU.value; world.position.set(Math.sin(t * 31) * .05 * shake, Math.abs(Math.sin(t * 23)) * .07 * shake, 0); world.rotation.z = Math.sin(t * 17) * .05 * shake;
-      tree.star.rotation.y = t * .8; if (!calm) { stepSnow(dt); stepComets(dt); }
+      tree.star.rotation.y = t * .8; if (!calm) { stepTrain(dt); stepSnow(dt); stepComets(dt); }
       for (const o of town.children) { const q = o.to; if (!q) continue; o.v += ((q.s - o.scale.x) * 190 - o.v * 13) * dt; o.scale.setScalar(calm ? q.s : Math.max(.001, o.scale.x + o.v * dt)); const m = calm ? 1 : Math.min(1, dt * 5); o.position.x += (q.x - o.position.x) * m; o.position.z += (q.z - o.position.z) * m; o.position.y = ground(o.position.x, o.position.z) - .01; o.rotation.y += (q.ry - o.rotation.y) * m; }
+      // Snowmen sway, and hop now and then, or all together when the globe is shaken or tapped.
+      if (!calm) men.forEach((m, i) => { const p = i * 2.4, w = (t * .16 + i * .381) % 1, up = storming || t < cheer ? Math.abs(Math.sin(t * 7 + p)) * .13 : w < .07 ? Math.sin(w / .07 * Math.PI) * .1 : 0; m.position.y += up; m.rotation.z = Math.sin(t * 1.5 + p) * .06; });
       scene.updateMatrixWorld();
       for (const h of houses.values()) { tv.set(0, .88, 0).applyMatrix4(h.home.matrixWorld); const front = tv.z; tv.project(cam); h.tag.style.transform = `translate(-50%,-100%) translate(${((tv.x + 1) * W / 2).toFixed(1)}px,${((1 - tv.y) * H / 2).toFixed(1)}px)`; h.tag.style.opacity = storming ? 0 : Math.max(0, Math.min(1, front * 2 - .2)); }
     }
     R.render(scene, cam);
   };
-  requestAnimationFrame(frame);
+  stepTrain(0); requestAnimationFrame(frame);
   return { village, mode: setMode, storm, wrap, unwrap, ok: true };
 })();

@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="sky" aria-hidden="true"></canvas><canvas id="moon" aria-hidden="true"></canvas><canvas id="mid" aria-hidden="true"></canvas><canvas id="near" aria-hidden="true"></canvas>
+<canvas id="sky" aria-hidden="true"></canvas><canvas id="moon" aria-hidden="true"></canvas><div id="star" aria-hidden="true"></div><div id="fly" aria-hidden="true"></div><canvas id="mid" aria-hidden="true"></canvas><canvas id="near" aria-hidden="true"></canvas>
 <canvas id="gl" aria-hidden="true"></canvas>
 <div id="labels" aria-hidden="true"></div>
 <div id="garland" aria-hidden="true"><canvas></canvas></div>
@@ -30,16 +30,19 @@
 </main>
 <footer>
   <p>Everyone is placed in one big secret circle, and each cousin gives to the next. Nobody is left out, and brothers and sisters never draw each other.</p>
-  <button class="text" id="mute">Turn sound off</button>
+  <div class="links"><button class="text" id="tune">Turn music off</button><button class="text" id="mute">Turn sound effects off</button></div>
 </footer>
 <div id="show" aria-live="polite"><h2 id="sh"></h2><p id="sp"></p><div id="who"></div><div id="stage"></div><div id="ground"><svg class="drift" viewBox="0 0 1600 120" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="d2" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#f2f8fc"/></linearGradient></defs><path d="M0 34C180 2 330 6 520 30s330 30 520 4 380-34 560 6v80H0z" fill="#c7dbea"/><path d="M0 52C210 22 380 30 560 48s360 16 540-4 330-18 500 12v64H0z" fill="url(#d2)"/></svg><p id="more"></p><div class="acts" id="acts"></div></div></div>
+<button id="note" aria-label="Background music" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18.500V5.500l11-2.200v12.700" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><ellipse cx="6.300" cy="18.500" rx="3" ry="2.400" fill="currentColor"/><ellipse cx="17.300" cy="16" rx="3" ry="2.400" fill="currentColor"/><path class="bar" d="M3.500 3.500l17 17" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg></button>
 <div id="flash"></div>
 <dialog id="dlg" aria-labelledby="dh"><form method="dialog"><h2 id="dh"></h2><p id="dp"></p><div id="dbody"></div><div class="acts" id="dacts"></div></form></dialog>
 <div id="toast" role="status"></div>
 <script src="forest.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="draw.js"></script>
+<script src="sound.js"></script>
 <script src="scene.js"></script>
+<script src="motion.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
