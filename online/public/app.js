@@ -4,6 +4,8 @@
 //   lobby/<code>       house names, readable only with the code
 //   players/<user>     name, house, and the round they last opened
 //   assignments/<user> who that player buys for, readable only by that player
+//   wishes/<user>      that player's wish list, readable only by them and whoever drew them
+//   notes/<user>       an unsigned note to that player from whoever drew them
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator, doc, collection, onSnapshot, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction, deleteField } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
@@ -56,7 +58,7 @@ const heldCode = () => inHash?.[1] || store.get('code');
 if (location.hostname.endsWith('.web.app')) location.replace(location.href.replace('.web.app', '.firebaseapp.com'));
 
 /* State */
-let auth, db, user = null, ready = false, game, me, code, fams = {}, players = [], mine = null, all = null, playing = false, shown = false, editing = false, invite;
+let auth, db, user = null, ready = false, game, me, code, fams = {}, players = [], mine = null, all = null, playing = false, shown = false, editing = false, invite, wish = '', theirWish = null, noteIn = '', noteOut = '', extraRound = null, tale = null;
 const subs = {}, drop = k => { subs[k]?.(); delete subs[k]; };
 const isHost = () => !!user && game?.host === user.uid;
 const isDrawn = () => ['drawn', 'revealed'].includes(game?.status);
@@ -99,19 +101,36 @@ const sync = () => {
     listen('lobby', doc(db, 'lobby', code), s => { fams = s.data()?.fams || {}; village(); render(); });
     listen('players', collection(db, 'players'), s => { players = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name)); village(); render(); });
   }
+  extras();
   if (game.status === 'revealed' && (me || isHost())) listen('all', collection(db, 'assignments'), s => { all = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(a => a.round === game.round); render(); });
+};
+// The wish lists and notes this player may see. Each is dropped as soon as the draw it belongs to is gone.
+const extras = () => {
+  if (me) listen('wish', doc(db, 'wishes', user.uid), s => { wish = s.data()?.text || ''; render(); });
+  const now = me && isDrawn() ? game.round : null;
+  if (extraRound !== now) { ['noteIn', 'noteOut', 'theirWish'].forEach(drop); noteIn = noteOut = ''; theirWish = null; extraRound = now; }
+  if (now === null) return;
+  listen('noteIn', doc(db, 'notes', user.uid), s => { const d = s.data(), t = d?.round === game?.round ? d.text : ''; if (t && t !== noteIn && subs.heard) { toast('Your Secret Santa sent you a note'); Sound.play('join'); } noteIn = t; subs.heard = () => {}; render(); });
+  if (mine?.round !== now) return;
+  listen('theirWish', doc(db, 'wishes', mine.toId), s => { theirWish = s.data()?.text || ''; if ($('towish')) $('towish').textContent = wishLine(); });
+  listen('noteOut', doc(db, 'notes', mine.toId), s => { const d = s.data(); noteOut = d?.round === game?.round ? d.text : ''; });
 };
 const loadGift = async () => {
   if (!me || !isDrawn()) { mine = null; return; }
   const u = user, round = game.round;
   for (let t = 0; t < 5 && mine?.round !== round; t++) {
-    try { const s = await getDoc(doc(db, 'assignments', u.uid)); if (user !== u || game?.round !== round) return; if (s.exists() && s.data().round === round) { mine = s.data(); render(); return; } } catch (e) { console.warn('gift', e.code); }
+    try { const s = await getDoc(doc(db, 'assignments', u.uid)); if (user !== u || game?.round !== round) return; if (s.exists() && s.data().round === round) { mine = s.data(); extras(); render(); return; } } catch (e) { console.warn('gift', e.code); }
     await new Promise(r => setTimeout(r, 1500 * (t + 1)));
   }
 };
 // Everyone who has the page open sees the globe shake at the same moment.
 const onGame = async was => {
   sync(); if (isDrawn()) loadGift();
+  if (tale && game?.status !== 'revealed') tale.stop();
+  if (game?.status === 'revealed' && was === 'drawn' && (me || isHost())) {
+    for (let i = 0; i < 40 && !ringOrder(); i++) await new Promise(r => setTimeout(r, 250));
+    if (game?.status === 'revealed' && ringOrder()) { if ($('dlg').open) $('dlg').close(); return finale(); }
+  }
   if (game?.status === 'drawn' && ['open', 'drawing'].includes(was) && (me || isHost())) {
     await storm();
     for (let i = 0; me && i < 40 && mine?.round !== game?.round; i++) await new Promise(r => setTimeout(r, 250));
@@ -127,8 +146,8 @@ const letters = who => [h('span', { style: 'position:absolute;opacity:0;pointer-
   const off = arr.slice(0, wi).join('').length;
   return h('i', { 'aria-hidden': 'true', style: 'font-style:normal;display:inline-block' }, ...glyphs(w).map((c, i) => h('span', { style: `animation-delay:${.45 + (off + i) * .07}s` }, c)));
 })];
-const show = (title, text, who = '', more = '', acts = []) => { shown = true; document.body.classList.add('away'); $('sh').textContent = title; $('sp').textContent = text; $('more').textContent = more; $('acts').replaceChildren(...acts); $('who').replaceChildren(...(who ? letters(who) : [])); $('who').classList.toggle('tall', /[^\u0000-\u024f]/.test(who)); };
-const back = () => { shown = false; document.body.classList.remove('away'); Scene.mode('setup', $('hole')); };
+const show = (title, text, who = '', more = '', acts = []) => { shown = true; document.body.classList.add('away'); $('sh').textContent = title; $('sp').textContent = text; $('more').replaceChildren(...[more].flat().filter(Boolean).map(m => m instanceof Node ? m : h('p', {}, m))); $('acts').replaceChildren(...acts); $('who').replaceChildren(...(who ? letters(who) : [])); $('who').classList.toggle('tall', /[^\u0000-\u024f]/.test(who)); };
+const back = () => { shown = false; document.body.classList.remove('away', 'tale'); Fireworks.stop(); Scene.mode('setup', $('hole')); };
 const storm = async () => {
   if (playing) return; playing = true; if ($('dlg').open) $('dlg').close();
   show('Shaking the globe', 'It is happening for everyone right now.'); Scene.mode('storm', $('stage')); Scene.storm(true);
@@ -144,12 +163,62 @@ const openGift = () => {
   show(`${me.name}, this is for you`, 'Make sure nobody else can see your screen.', '', '', [h('button', { class: 'white', id: 'open', onclick: reveal }, 'Unwrap it'), h('button', { class: 'text', onclick: close }, 'Later')]); $('open').focus({ preventScroll: true });
 };
 const close = () => { back(); render(); };
-const factText = () => [day(game.date) && `Swap day ${game.date < today() ? 'was' : 'is'} ${day(game.date)}.`, game.budget && `Budget: ${game.budget}.`].filter(Boolean).join(' ');
-const reveal = () => {
-  Scene.unwrap(); Sound.hush('storm'); Sound.duck(.3, 5); Sound.play('unwrap');
+const daysLeft = () => { if (!day(game.date)) return ''; const n = Math.round((new Date(game.date + 'T00:00') - new Date(today() + 'T00:00')) / 864e5); return n > 1 ? `${n} days to go.` : n === 1 ? 'That is tomorrow.' : n === 0 ? 'That is today.' : ''; };
+const factText = () => [day(game.date) && `Swap day ${game.date < today() ? 'was' : 'is'} ${day(game.date)}.`, daysLeft(), game.budget && `Budget: ${game.budget}.`].filter(Boolean).join(' ');
+const wishLine = () => theirWish ? `${mine.to}'s wish list: ${theirWish}` : `${mine.to} has not written a wish list yet. Look again later.`;
+const writeNote = async () => {
+  const t = h('textarea', { id: 'note-text', maxlength: 200, 'aria-label': 'Your note', placeholder: 'Give a clue, or just say hello' }); t.value = noteOut;
+  const round = mine.round, to = mine.toId, yes = await ask(`A note to ${mine.to}`, 'They will see it in the game as a note from their Secret Santa. It never says who you are, so do not sign it.', [['Cancel', ''], ['Send', 'send']], t);
+  if (yes === 'send' && await attempt(() => setDoc(doc(db, 'notes', to), { text: t.value.trim().slice(0, 200), round }))) toast(t.value.trim() ? 'Note sent. They will not know it was you.' : 'Note removed');
+};
+const reveal = async () => {
+  // The gift strains at the lid first, so the name is worth waiting for.
+  const round = mine.round; Scene.charge(); Sound.hush('storm'); Sound.duck(.15, 8); if (!calm) Sound.play('charge');
+  show('Here it comes', ''); try { navigator.vibrate?.([30, 220, 40, 180, 50, 140, 60, 90, 80]); } catch {}
+  await wait(1900); if (!shown || !isDrawn() || mine?.round !== round || $('sh').textContent !== 'Here it comes') return;
+  Scene.unwrap(); Fireworks.start(5200); try { navigator.vibrate?.(220); } catch {} Sound.duck(.3, 5); Sound.play('unwrap');
   const home = houseOf(players.find(p => p.id === mine.toId));
-  show('You are the Secret Santa for', '', mine.to, [home && `${mine.to} is in the ${home} house.`, factText()].filter(Boolean).join(' '), [h('button', { class: 'white', id: 'shut', onclick: close }, 'Got it, hide it')]); $('shut').focus({ preventScroll: true });
+  show('You are the Secret Santa for', '', mine.to, [[home && `${mine.to} is in the ${home} house.`, factText()].filter(Boolean).join(' '), h('p', { id: 'towish' }, wishLine())],
+    [h('button', { class: 'white', id: 'shut', onclick: close }, 'Got it, hide it'), game.status === 'drawn' && h('button', { class: 'text', id: 'write', onclick: writeNote }, 'Send a secret note')].filter(Boolean)); $('shut').focus({ preventScroll: true });
   if (me.opened !== game.round) updateDoc(doc(db, 'players', user.uid), { opened: game.round }).catch(e => console.warn('opened', e.code));
+};
+
+$('gl').addEventListener('click', () => { if (shown) $('open')?.click(); }); // tapping the gift works too
+
+/* The finale: after the swap, everyone watches the circle light up one gift at a time */
+const ringOrder = () => {
+  if (!all?.length) return null; const by = new Map(all.map(a => [a.id, a])), seq = []; let at = all[0];
+  while (at && seq.length < all.length && !seq.includes(at)) { seq.push(at); at = by.get(at.toId); }
+  return seq.length === all.length && at === all[0] ? seq : null;
+};
+const guessKey = () => `guess-${user.uid}-${game.round}`;
+const placeRing = () => { const r = $('orb').getBoundingClientRect(), s = $('stage').getBoundingClientRect(), u = Math.min(r.height / 5.5, r.width / 5.2), d = u * 2.62 * 2.5, e = $('ring').style; e.width = e.height = d + 'px'; e.left = r.left - s.left + r.width / 2 - d / 2 + 'px'; e.top = r.height - 2.5 * u - d / 2 + 'px'; };
+addEventListener('resize', () => { if (tale) placeRing(); });
+const finale = async () => {
+  const seq = ringOrder(); if (playing) return; if (!seq) return toast('Still loading. Try again in a moment.');
+  let end; const stopped = new Promise(r => end = r), run = tale = { over: false, stop() { this.over = true; end(); } }, nap = ms => Promise.race([new Promise(r => setTimeout(r, ms)), stopped]);
+  playing = true; document.body.classList.add('tale'); const n = seq.length, arc = 240 / (n - 1), at = i => { const a = ((i === n ? 360 : i * arc) - 210) * Math.PI / 180; return [Math.cos(a) * 100, Math.sin(a) * 100].map(v => v.toFixed(2)); };
+  const person = id => players.find(p => p.id === id), size = n <= 12 ? 12 : n <= 24 ? 8 : 4.5, svg = (t, p, x = '') => `<${t} ${Object.entries(p).map(([k, v]) => `${k}="${v}"`).join(' ')}>${x}</${t}>`;
+  // Everyone sits on the part of the ring above the snow. The last gift closes the circle underneath it.
+  $('ring').classList.remove('full');
+  $('ring').innerHTML = svg('circle', { class: 'base', r: 100, style: 'fill:none' }) + seq.map((a, i) => svg('path', { pathLength: 1, d: `M${at(i)}A100 100 0 ${i < n - 1 && arc > 180 ? 1 : 0} 1 ${at(i + 1)}` })).join('') + seq.map((a, i) => svg('g', { style: `--c:${color(person(a.id)?.fam)}` }, svg('circle', { cx: at(i)[0], cy: at(i)[1], r: size }) + (n <= 12 ? svg('text', { x: at(i)[0], y: at(i)[1], 'font-size': 13 }) : ''))).join('');
+  const paths = [...$('ring').querySelectorAll('path')], dots = [...$('ring').querySelectorAll('g')]; if (n <= 12) dots.forEach((d, i) => d.querySelector('text').textContent = glyphs(person(seq[i].id)?.name || '?')[0]);
+  const skip = () => h('button', { class: 'text', id: 'skip', onclick: () => run.stop() }, 'Skip'), step = Math.max(1300, Math.min(3400, 60000 / n)), guess = store.get(guessKey());
+  scrollTo(0, 0); show('The big reveal', `${n} gifts, one secret circle.`, '', '', [skip()]); Scene.mode('setup', $('orb')); placeRing(); Sound.play('join');
+  await nap(3200);
+  for (let i = 0; i < n && !run.over; i++) {
+    const a = seq[i], g = person(a.id), t = person(a.toId), lines = [];
+    if (twinOf(t || { id: a.toId, name: a.to })) lines.push(`${a.to} from the ${houseOf(t)} house.`);
+    if (a.id === user.uid) lines.push('That was you!');
+    if (a.toId === user.uid) lines.push(`${g?.name} was your Secret Santa.${guess ? guess === a.id ? ' You guessed right!' : ` You guessed ${person(guess)?.name || 'someone else'}.` : ''}`);
+    show(`${label(g)} gave to`, '', a.to, lines, [skip()]); placeRing(); dots.forEach((d, j) => d.classList.toggle('now', j === i || j === (i + 1) % n)); dots[i].classList.add('lit'); paths[i].classList.add('lit'); dots[(i + 1) % n].classList.add('lit');
+    Sound.play(a.toId === user.uid ? 'join' : 'pop'); if (a.toId === user.uid) Fireworks.start(1500);
+    await nap(a.toId === user.uid || a.id === user.uid ? Math.max(step, 4200) : step);
+  }
+  const gone = !user || game?.status !== 'revealed'; playing = false; tale = null; if (gone) { if (shown) back(); return render(); }
+  [...paths, ...dots].forEach(e => { e.classList.add('lit'); e.classList.remove('now'); }); $('ring').classList.add('full');
+  const santa = seq.find(a => a.toId === user.uid);
+  show('Merry Christmas', 'Every gift found its way home.', '', santa ? `${label(person(santa.id))} was your Secret Santa.` : '', [h('button', { class: 'white', id: 'shut', onclick: close }, 'Done'), h('button', { class: 'text', id: 'again', onclick: () => finale() }, 'Watch again')]); placeRing(); Sound.duck(.3, 5); Sound.play('unwrap'); Fireworks.start(8000);
 };
 
 /* Signing in */
@@ -293,6 +362,10 @@ const setting = (k, v) => attempt(() => updateDoc(doc(db, 'game/main'), { [k]: v
 const details = () => h('div', { class: 'two' }, h('label', {}, 'Swap day', h('input', { type: 'date', id: 'date', value: game.date || '', onchange: e => setting('date', e.target.value) })), h('label', {}, 'Budget', h('input', { id: 'budget', value: game.budget || '', maxlength: 24, placeholder: 'Optional', onchange: e => setting('budget', e.target.value.trim()) })));
 const facts = () => factText() && h('p', {}, factText());
 const leave = async () => { if (await sure('Leave the game?', 'You can join again until the globe is shaken.', 'Leave')) attempt(() => deleteDoc(doc(db, 'players', user.uid))); };
+const saveWish = e => { e.preventDefault(); const t = $('wish').value.trim().slice(0, 200); attempt(() => setDoc(doc(db, 'wishes', user.uid), { text: t }), e.submitter).then(ok => ok && toast(t ? 'Saved. Only your Secret Santa will see it.' : 'Wish list cleared')); };
+const wishForm = () => { const t = h('textarea', { id: 'wish', maxlength: 200, placeholder: 'Books, dark chocolate, size M, nothing scented' }); t.value = t.defaultValue = wish; return h('form', { class: 'box slip', onsubmit: saveWish }, h('label', { class: 'f' }, 'Your wish list', h('small', {}, 'Only the cousin who draws you will see this.'), t), h('button', {}, 'Save my wish list')); };
+const noteCard = () => noteIn && h('div', { class: 'note' }, h('b', {}, 'From your Secret Santa'), noteIn);
+const guessForm = () => { const now = store.get(guessKey()); return h('label', { class: 'f slip' }, 'Who do you think has you?', h('small', {}, 'Just for fun. Your guess stays on this device until the big reveal.'), h('select', { id: 'guess', onchange: e => { store.set(guessKey(), e.target.value); toast('Guess locked in'); } }, h('option', { value: '' }, 'Make a guess'), ...players.filter(p => p.id !== user.uid && p.fam !== me.fam).map(p => h('option', { value: p.id, selected: p.id === now }, label(p))))); };
 const mineBox = () => editing ? joinForm(true) : h('div', { class: 'who' }, `You are in as ${me.name}.`, h('span', {}, h('button', { class: 'text', onclick: () => { editing = true; render(); } }, 'Change'), h('button', { class: 'text', onclick: leave }, 'Leave')));
 
 const hostOpen = () => {
@@ -300,24 +373,26 @@ const hostOpen = () => {
   return [h('h2', {}, has ? 'Invite your cousins' : 'Add the houses'), h('p', {}, 'One house for each set of brothers and sisters. People in the same house never draw each other.'), ...houses(true),
     has >= 12 && h('p', {}, 'Twelve houses is the most the globe can hold.'), has < 12 && h('form', { class: 'add', onsubmit: addHouse }, h('input', { id: 'newfam', placeholder: 'New house, such as a family name', 'aria-label': 'New house name', maxlength: 24, autocomplete: 'off' }), h('button', {}, 'Add')),
     has && h('div', { class: 'box' }, h('b', {}, 'Invite link'), h('span', {}, 'Send this to the cousins only. Anyone who has it can join. If a stranger appears, tap their name to remove them.'), h('button', { id: 'share', onclick: shareInvite }, 'Share the invite')),
-    ...(has ? me ? [mineBox()] : [h('b', {}, 'Are you playing too?'), joinForm(false)] : []), details(),
+    ...(has ? me ? [mineBox(), !editing && wishForm()] : [h('b', {}, 'Are you playing too?'), joinForm(false)] : []), details(),
     has && h('div', { class: ok || players.length < 2 ? 'hint' : 'hint bad' }, msg), has && h('button', { class: 'main', id: 'go', disabled: !ok, onclick: draw }, 'Shake the globe'), account()];
 };
 const hostDrawing = () => [h('h2', {}, 'Finish the shake'), h('p', {}, 'The list is closed, but the names were not handed out yet. This can happen if the connection dropped.'), h('button', { class: 'main', onclick: draw }, 'Shake the globe'), h('button', { onclick: e => attempt(() => updateDoc(doc(db, 'game/main'), { status: 'open' }), e.currentTarget) }, 'Go back to the list'), account()];
-const waiting = () => [h('h2', {}, `You're in, ${me.name}`), h('div', { class: 'hint' }, game.status === 'drawing' ? 'The globe is about to shake.' : 'When the host shakes the globe, your gift appears here. You can close this page and open the same link later.'), game.status === 'open' && twinOf({ id: user.uid, name: me.name }) && h('div', { class: 'hint bad' }, `There is another ${me.name} in the game. Press Change and add an initial so people can tell you apart.`), facts(), ...houses(false), game.status === 'open' && mineBox(), account()];
+const waiting = () => [h('h2', {}, `You're in, ${me.name}`), h('div', { class: 'hint' }, game.status === 'drawing' ? 'The globe is about to shake.' : 'When the host shakes the globe, your gift appears here. You can close this page and open the same link later.'), game.status === 'open' && twinOf({ id: user.uid, name: me.name }) && h('div', { class: 'hint bad' }, `There is another ${me.name} in the game. Press Change and add an initial so people can tell you apart.`), facts(), !editing && wishForm(), ...houses(false), game.status === 'open' && mineBox(), account()];
 const chain = () => {
   const by = new Map(all.map(a => [a.id, a])), seq = [], nm = id => players.find(p => p.id === id); let at = all[0];
   do { seq.push(at.id); at = by.get(at.toId); } while (at && at !== all[0] && seq.length <= all.length); seq.push(all[0].id);
   return h('ol', { id: 'chain' }, ...seq.map((id, i) => h('li', { css: color(nm(id)?.fam) }, i ? h('span', { 'aria-label': 'gives to' }, '→') : null, h('b', {}, label(nm(id))))));
 };
-const revealAll = async () => { if (await sure('Show everyone the whole circle?', (n => `All players will see who gave to whom. Do this only after the gifts are swapped.${n ? ` ${n} of ${players.length} have not opened theirs yet.` : ''}`)(players.filter(p => p.opened !== game.round).length), 'Show everyone')) setting('status', 'revealed'); };
+const revealAll = async () => { if (await sure('Start the big reveal?', (n => `All players will see who gave to whom. Do this only after the gifts are swapped.${n ? ` ${n} of ${players.length} have not opened theirs yet.` : ''}`)(players.filter(p => p.opened !== game.round).length), 'Start')) setting('status', 'revealed'); };
 const reopen = async () => { if (await sure('Reopen the list?', (n => `Do this if someone has to drop out or was missed. Every name is cancelled, and everyone gets a new one at the next shake.${n ? ` ${n} of ${players.length} have already seen theirs, so warn them before they buy a gift.` : ''}`)(players.filter(p => p.opened === game.round).length), 'Reopen')) setting('status', 'open'); };
 const drawnView = () => {
   const left = players.filter(p => p.opened !== game.round).length, out = game.status === 'revealed';
   return [h('h2', {}, out ? 'The secret is out' : me ? 'Your gift is ready' : 'The names are drawn'),
-    me && h('button', { class: 'main', id: 'mygift', onclick: openGift }, me.opened === game.round ? 'See my name again' : 'Open my gift'), facts(),
+    out && h('button', { class: 'main', id: 'watch', onclick: () => finale() }, 'Watch the big reveal'), me && h('button', { class: out ? 'text' : 'main', id: 'mygift', onclick: openGift }, me.opened === game.round ? 'See my name again' : 'Open my gift'), me && noteCard(), facts(),
+    me && !out && wishForm(), me && !out && me.opened === game.round && guessForm(),
     all?.length ? chain() : h('p', {}, left ? `${left} of ${players.length} still have to open theirs.` : 'Everyone has opened their gift.'), ...houses(false),
-    isHost() && h('div', { class: 'links' }, !out && h('button', { class: 'text', id: 'all', onclick: revealAll }, 'Show everyone who gave to whom'), h('button', { class: 'text', id: 'reopen', onclick: reopen }, 'Reopen the list')), account()];
+    isHost() && !out && h('div', { class: 'box' }, h('b', {}, 'The big reveal'), h('span', {}, 'After the gifts are swapped, press this. Everyone with the page open watches who had whom, one gift at a time. Others can watch it later.'), h('button', { id: 'all', onclick: revealAll }, 'Start the big reveal')),
+    isHost() && h('div', { class: 'links' }, h('button', { class: 'text', id: 'reopen', onclick: reopen }, 'Reopen the list')), account()];
 };
 
 const view = () => !user ? signedOutView() : game === null ? createView() : !game || me === undefined ? null
@@ -327,7 +402,7 @@ const render = () => {
   if (!ready || playing) return; const v = view(); if (!v) return;
   // Keep whatever is being typed when someone else's change redraws the panel.
   const p = $('panel'), act = document.activeElement, focus = p.contains(act) && act.id;
-  const typed = [...p.querySelectorAll('input:not([type=radio])')].filter(i => i === act || i.id === 'myname' || i.id === 'newfam').map(i => [i.id, i.value]), picked = p.querySelector('input[type=radio]:checked')?.id;
+  const typed = [...p.querySelectorAll('input:not([type=radio]), textarea')].filter(i => i === act || i.id === 'myname' || i.id === 'newfam' || (i.id === 'wish' && i.value !== i.defaultValue)).map(i => [i.id, i.value]), picked = p.querySelector('input[type=radio]:checked')?.id;
   p.replaceChildren(...v.filter(x => x instanceof Node));
   for (const [id, value] of typed) if ($(id)) $(id).value = value;
   if (picked && $(picked) && !$(picked).checked) $(picked).click();
@@ -348,7 +423,7 @@ const start = async () => {
     await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: test, email: test + '@example.com', name: test + ' Test', email_verified: true })));
   } else getRedirectResult(auth).catch(() => toast('Sign-in did not work. Please try again.', 5000));
   onAuthStateChanged(auth, u => {
-    Object.keys(subs).forEach(drop);
+    if (tale) tale.stop(); Object.keys(subs).forEach(drop); wish = noteIn = noteOut = ''; theirWish = extraRound = null;
     user = u; game = me = code = invite = undefined; fams = {}; players = []; mine = all = null; editing = false; ready = true; if (shown) back(); village();
     if (!u) return render();
     $('panel').replaceChildren(h('h2', {}, 'One moment'), h('p', {}, 'Finding the game.')); sync();

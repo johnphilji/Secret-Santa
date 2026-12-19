@@ -2,7 +2,7 @@
 // Sound.play(name) plays an effect, Sound.duck(level, seconds) turns the music down for a moment.
 const Sound = (() => {
   const $ = id => document.getElementById(id), get = k => { try { return localStorage.getItem(k); } catch { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-  const FX = ['tap', 'pop', 'join', 'shake', 'land', 'storm', 'unwrap'], LEVEL = .5;
+  const FX = ['tap', 'pop', 'join', 'shake', 'land', 'storm', 'unwrap', 'charge', 'spark'], LEVEL = .5;
   let quiet = get('quiet') === '1', music = (get('music') ?? (quiet ? '0' : '1')) === '1', ac, fx, tune, level, el, loading, ducked = 1, duckT, last = {};
   const bank = {}, live = {};
   const grab = async name => (await fetch(`audio/${name}.m4a`)).arrayBuffer();

@@ -1,3 +1,17 @@
+// Fireworks behind the trees, for the reveal and the finale.
+const Fireworks = (() => {
+  const c = document.getElementById('sparks'), x = c.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, all = [], hues = ['#ffe6ad', '#ff8a96', '#9fe8cf', '#a5dcff', '#ffffff', '#ffc24d'];
+  let until = 0, next = 0, last = 0, on = false;
+  const burst = (a, b) => { const n = innerWidth < 600 ? 54 : 84, k = hues[Math.random() * 6 | 0], k2 = hues[Math.random() * 6 | 0], p = Math.min(innerWidth, 900) * (.36 + Math.random() * .3); for (let i = 0; i < n; i++) { const t = i / n * 6.283 + Math.random() * .1, v = p * (i % 3 ? 1 : .55) * (.9 + Math.random() * .2); all.push({ x: a, y: b, u: Math.cos(t) * v, v: Math.sin(t) * v, t: 0, l: 1.1 + Math.random() * .8, c: i % 3 ? k : k2 }); } Sound.play('spark', .5); };
+  const frame = now => {
+    const dt = Math.min(.04, (now - last) / 1000); last = now; x.clearRect(0, 0, innerWidth, innerHeight); x.globalCompositeOperation = 'lighter'; x.lineCap = 'round';
+    if (now < until && now > next) { next = now + 330 + Math.random() * 380; burst(innerWidth * (.1 + Math.random() * .8), innerHeight * (.14 + Math.random() * .34)); }
+    for (let i = all.length; i--;) { const p = all[i]; p.t += dt; if (p.t > p.l) { all.splice(i, 1); continue; } const d = Math.exp(-dt * 1.7); p.u *= d; p.v = p.v * d + 62 * dt; p.x += p.u * dt; p.y += p.v * dt; const f = 1 - p.t / p.l; x.globalAlpha = f * (p.t > p.l * .6 ? .55 + .45 * Math.sin(p.t * 60 + i) : 1); x.strokeStyle = p.c; x.lineWidth = 1 + f * 2.400; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x - p.u * .13, p.y - p.v * .13); x.stroke(); }
+    if (now < until || all.length) requestAnimationFrame(frame); else { x.clearRect(0, 0, innerWidth, innerHeight); on = false; }
+  };
+  return { start(ms) { if (calm) return; until = performance.now() + ms; if (on) return; on = true; const d = Math.min(devicePixelRatio || 1, 1.5); c.width = innerWidth * d; c.height = innerHeight * d; x.setTransform(d, 0, 0, d, 0, 0); last = performance.now(); next = 0; requestAnimationFrame(frame); }, stop() { until = 0; } };
+})();
+
 // Page motion: the opening, the letter, new name tags, and the sleigh that crosses the sky.
 // It only watches what the game puts on the page and never changes the game itself.
 (() => {

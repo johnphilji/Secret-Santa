@@ -248,6 +248,21 @@ def fx(hall):
     m = Mix(1.8)
     for j in range(4): m.add(sleigh(), j * .13, .16 - j * .03, (j % 2 - .5) * .5, .5)
     m.add(noise(.9, 500, 2400) * (np.sin(np.pi * tt(.9) / .9) ** 2)[:, None], 0, .07, 0, .3); out['shake'] = m
+    # The gift strains before it opens: a rising shimmer over a quickening heartbeat
+    m, t = Mix(2.6), tt(1.9)
+    for n, g in ((57, 1), (61, .8), (64, .9), (67, .7), (69, .8)):
+        s = strings(n, 1.75, 1.6, .18, 1.5); s *= (.6 + .4 * np.sin(2 * np.pi * 11 * tt(len(s) / SR)))[:len(s), None]; m.add(s, 0, .12 * g, 0, .5)
+    m.add(noise(1.9, 900, 5200) * (np.clip(t / 1.8, 0, 1) ** 2.2 * np.clip((1.9 - t) / .06, 0, 1))[:, None], 0, .13, 0, .3)
+    at, gap = 0., .42
+    while at < 1.8:
+        q = tt(.22); m.add(np.sin(2 * np.pi * (58 * q + 3 * (1 - np.exp(-q * 30)))) * np.exp(-q / .06) * (1 - np.exp(-q / .004)), at, .34 + at * .12, 0, .15); m.add(sleigh(), at, .05 + at * .05, .2, .4); at += gap; gap = max(.09, gap * .78)
+    out['charge'] = m
+    # A far-off firework: soft thump, then crackle
+    m, q = Mix(1.9), tt(.5)
+    m.add(np.sin(2 * np.pi * (70 * q + 4 * (1 - np.exp(-q * 22)))) * np.exp(-q / .09) * (1 - np.exp(-q / .003)), 0, .4, 0, .7)
+    m.add(noise(.5, 200, 1400) * np.exp(-q / .07)[:, None], 0, .2, 0, .8)
+    for j in range(26): k = tt(.03); m.add(noise(.03, 2500, 8000) * np.exp(-k / .004)[:, None], .12 + rng.random() ** 1.5 * .9, .12 * rng.random(), rng.uniform(-.7, .7), .6)
+    out['spark'] = m
     return {k: v.out(hall * .4) for k, v in out.items()}
 
 
@@ -270,4 +285,4 @@ if __name__ == '__main__':
     hall = make_hall()
     if 'fx' not in sys.argv: save(music(hall), 'music', '96k', lufs=-21)
     if 'music' not in sys.argv:
-        for k, v in fx(hall).items(): save(v, k, '96k', peak={'storm': .6, 'unwrap': .6, 'land': .6, 'join': .4, 'shake': .3, 'pop': .28, 'tap': .22}[k])
+        for k, v in fx(hall).items(): save(v, k, '96k', peak={'storm': .6, 'unwrap': .6, 'land': .6, 'join': .4, 'shake': .3, 'pop': .28, 'tap': .22, 'charge': .5, 'spark': .3}[k])

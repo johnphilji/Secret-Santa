@@ -1,7 +1,7 @@
 // The 3D world: a snow globe with one house per family and one snowman per cousin, and the gift box.
 // Scene.village(families) rebuilds it, Scene.mode(name) moves the camera, Scene.storm(on) shakes it.
 const Scene = (() => {
-  const off = { village() {}, mode() {}, storm() {}, wrap() {}, unwrap() {}, ok: false };
+  const off = { village() {}, mode() {}, storm() {}, wrap() {}, charge() {}, unwrap() {}, ok: false };
   if (!window.THREE) return off;
   const T = THREE, canvas = document.getElementById('gl');
   let R;
@@ -267,18 +267,24 @@ const Scene = (() => {
     vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: 'uniform float k,t;varying vec2 u;void main(){float r=.6+.25*sin(u.x*40.+t*.7)+.15*sin(u.x*90.-t);gl_FragColor=vec4(1.,.86,.66,pow(1.-u.y,1.8)*.42*k*r);}'
   })); beam.position.y = 3; beam.renderOrder = 6; gift.add(beam);
-  const BN = 420, burst = points(BN, true), bv = []; burst.renderOrder = 7; giftWorld.add(burst); let opened = -1, dropIn = 0;
-  const wrap = color => { print(color || '#1f8a70'); opened = -1; dropIn = calm ? 1 : 0; lid.position.set(0, .68, 0); lid.rotation.set(0, 0, 0); lid.visible = true; beamU.value = 0; burst.visible = false; };
+  const BN = 420, burst = points(BN, true), bv = []; burst.renderOrder = 7; giftWorld.add(burst); let opened = -1, dropIn = 0, tense = -1;
+  const wrap = color => { print(color || '#1f8a70'); opened = tense = -1; gift.position.x = 0; gift.scale.setScalar(1); dropIn = calm ? 1 : 0; lid.position.set(0, .68, 0); lid.rotation.set(0, 0, 0); lid.visible = true; beamU.value = 0; burst.visible = false; };
+  const charge = () => { if (!calm) { tense = 0; dropIn = 1; } };
   const unwrap = () => {
-    opened = 0; burst.visible = !calm;
+    opened = 0; tense = -1; gift.position.x = 0; burst.visible = !calm;
     for (let i = 0; i < BN; i++) { const a = rnd(0, 6.28), s = rnd(.3, 2.6); bv[i] = [Math.cos(a) * s, rnd(3, 8.5), Math.sin(a) * s, rnd(.6, 1.7)]; burst.pos.setXYZ(i, rnd(-.6, .6), .5, rnd(-.6, .6)); burst.tint(i, ['#ffe3a0', '#ffffff', '#ff9aa6', '#b5ecff'][i % 4]); } burst.touch();
   };
   const stepGift = dt => {
     if (dropIn < 1) dropIn = Math.min(1, dropIn + dt * 1.1);
     const b = 1 - dropIn, bounce = dropIn < .5 ? 5 * (1 - 4 * dropIn * dropIn) : Math.abs(Math.sin((dropIn - .5) * Math.PI * 4)) * .5 * b;
     gift.position.y = bounce; gift.rotation.y = calm ? .6 : .6 + Math.sin(timeU.value * .5) * .16 + b * 2.4;
+    if (opened < 0 && tense >= 0) { // light pushes at the lid, harder and harder
+      tense += dt; const k = Math.min(1, tense / 1.8) ** 1.5, t = timeU.value;
+      gift.position.x = Math.sin(t * 53) * .05 * k; gift.rotation.z = Math.sin(t * 41) * .05 * k; gift.scale.set(1 + .05 * k, 1 + .08 * k * Math.abs(Math.sin(t * 9)), 1 + .05 * k);
+      lid.position.y = .68 + (.03 + Math.abs(Math.sin(t * 19)) * .14) * k; lid.rotation.z = Math.sin(t * 29) * .07 * k; beamU.value = .5 * k * (.7 + .3 * Math.sin(t * 23)); return;
+    }
     if (opened < 0) { if (!calm && dropIn === 1) { const w = Math.max(0, Math.sin(timeU.value * 1.3) - .8) * 5; gift.rotation.z = Math.sin(timeU.value * 34) * .016 * w; lid.position.y = .68 + w * .025; } return; }
-    opened += dt; const o = opened; gift.rotation.z = 0;
+    opened += dt; const o = opened;  gift.rotation.z = 0;
     if (calm) { lid.visible = false; beamU.value = .8; return; }
     lid.position.set(o * o * 1.2 + o * .8, .68 + o * 7 - o * o * 1.9, -o * 1.2); lid.rotation.set(-o * 2.2, o * 1.5, -o * 3); lid.visible = o < 3.2;
     beamU.value = Math.min(1, o * 2.4) * (.82 + .18 * Math.sin(timeU.value * 2));
@@ -321,5 +327,5 @@ const Scene = (() => {
     R.render(scene, cam);
   };
   stepTrain(0); requestAnimationFrame(frame);
-  return { village, mode: setMode, storm, wrap, unwrap, ok: true };
+  return { village, mode: setMode, storm, wrap, charge, unwrap, ok: true };
 })();

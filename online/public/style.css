@@ -82,6 +82,22 @@ dialog h2{font-size:38px;margin-bottom:8px}dialog .acts{justify-content:flex-end
 
 .roll{list-style:none;margin:14px 0 0;padding:0;max-height:38vh;overflow:auto;overflow-wrap:anywhere}.roll li{padding:7px 0;border-top:2px dotted var(--line)}
 
+/* Wishes, notes and guesses */
+textarea{font:inherit;color:inherit;width:100%;min-height:84px;resize:vertical;border:2px solid var(--line);border-radius:3px;background:#fff;padding:9px 11px;display:block;margin-top:6px}textarea:focus{outline:0;border-color:var(--red)}textarea::placeholder{color:#627a76;opacity:1}
+.slip small{display:block;font-size:15px;font-weight:400;color:var(--soft)}.slip{gap:10px}
+.note{position:relative;background:#f6e3b8;padding:18px 20px 20px;transform:rotate(-1.200deg);box-shadow:0 5px 12px #14302e2b;overflow-wrap:anywhere}.note b{display:block;font:400 30px/1 var(--show);color:var(--berry);margin-bottom:6px}
+#more>p+p{margin-top:8px}#more{max-width:58ch;margin:auto;overflow-wrap:anywhere}#ground{pointer-events:auto}
+
+/* The finale: a ring of cousins lights up around the globe, one gift at a time */
+#sparks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#show #stage{position:relative}#orb{position:absolute;inset:0 8%}#ring{position:absolute;display:none;overflow:visible}
+.tale #ring{display:block}.tale #labels{display:none}.tale #who{min-height:.95em;font-size:clamp(64px,12vw,130px)}.tale #who span{animation-delay:0s!important;animation-duration:.55s}
+#ring circle{fill:var(--c);stroke:#ffe6ad;stroke-width:1.200;opacity:.5;transform-box:fill-box;transform-origin:center;transition:opacity .4s,transform .5s cubic-bezier(.2,1.800,.4,1)}#ring text{fill:#fff;font-weight:800;text-anchor:middle;dominant-baseline:central;opacity:.8;pointer-events:none}
+#ring .lit circle{opacity:1}#ring .now circle{transform:scale(1.350);stroke-width:2.500}
+#ring path{fill:none;stroke:#ffe6ad;stroke-width:2.600;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .9s cubic-bezier(.5,0,.2,1)}#ring path.lit{stroke-dashoffset:0;opacity:1}
+#ring .base{stroke:#fff;stroke-width:.8;stroke-dasharray:none;stroke-dashoffset:0;opacity:.3}
+#ring.full{animation:halo 2.200s ease-in-out infinite alternate}@keyframes halo{from{filter:drop-shadow(0 0 2px #ffe6ad)}to{filter:drop-shadow(0 0 9px #ffe6ad)}}
+
 /* Music button */
 #note{position:fixed;right:14px;bottom:14px;width:48px;height:48px;min-height:0;padding:0;border-radius:50%;background:var(--pine);color:#ffe6ad;display:grid;place-items:center;box-shadow:0 0 0 2px #ffe6ad,0 6px 16px #0005}#note:hover{background:#14503a}
 #note svg{width:24px;height:24px}#note .bar{display:none}#note.off{color:#c9d8d4;box-shadow:0 0 0 2px #c9d8d4,0 6px 16px #0005}#note.off .bar{display:block}

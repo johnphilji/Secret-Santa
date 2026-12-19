@@ -64,5 +64,26 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['to', 'toId', 'round']) && text(request.resource.data.to, 24)
         && request.resource.data.round == game().round + 1;
     }
+
+    // True when the signed-in player drew this person in the current round.
+    function isSantaOf(id) {
+      return signedIn() && game().status in ['drawn', 'revealed']
+        && get(/databases/$(db)/documents/assignments/$(request.auth.uid)).data.toId == id
+        && get(/databases/$(db)/documents/assignments/$(request.auth.uid)).data.round == game().round;
+    }
+
+    // A wish list, readable only by its owner and by the player who drew them.
+    match /wishes/{id} {
+      allow get: if (signedIn() && id == request.auth.uid) || isSantaOf(id);
+      allow create, update: if isPlayer() && id == request.auth.uid && request.resource.data.keys().hasOnly(['text'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 200;
+    }
+
+    // A note from a Secret Santa, stored under the person it is for. It never says who wrote it.
+    match /notes/{id} {
+      allow get: if (signedIn() && id == request.auth.uid) || isSantaOf(id);
+      allow create, update: if isSantaOf(id) && game().status == 'drawn' && request.resource.data.keys().hasOnly(['text', 'round'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 200 && request.resource.data.round == game().round;
+    }
   }
 }
