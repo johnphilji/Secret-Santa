@@ -6,7 +6,7 @@
 //   assignments/<user> who that player buys for, readable only by that player
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { getFirestore, connectFirestoreEmulator, doc, collection, onSnapshot, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { getFirestore, connectFirestoreEmulator, doc, collection, onSnapshot, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction, deleteField } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const COLORS = ['#1b7d66', '#c9541f', '#3566c4', '#8746ab', '#a86c00', '#c23565', '#47802f', '#1d7f97', '#8b5a3c', '#5458bd', '#7a6a1a', '#b0447f'];
 const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -29,7 +29,14 @@ const ask = (title, text, buttons, ...body) => new Promise(done => {
 const sure = async (title, text, yes) => await ask(title, text, [['Cancel', ''], [yes, 'yes']]) === 'yes';
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const day = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) : ''; };
-const clean = s => s.trim().replace(/\s+/g, ' ').slice(0, 24);
+// Tidy a typed name: no invisible characters or doubled spaces, at most 24 long without cutting an emoji in half.
+const clean = s => {
+  const t = s.normalize('NFC').replace(/[\u0000-\u001f\u007f\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]/g, ' ').trim().replace(/\s+/g, ' ');
+  let out = ''; for (const c of t) { if (out.length + c.length > 24) break; out += c; }
+  return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(out) ? out.trim() : '';
+};
+const same = (a, b) => a.normalize('NFKC').toLocaleLowerCase() === b.normalize('NFKC').toLocaleLowerCase();
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const wait = ms => new Promise(r => setTimeout(r, calm ? Math.min(ms, 300) : ms));
 // Runs a save, says so if it is slow, and explains a failure in plain words.
 const attempt = async (job, btn) => {
@@ -42,7 +49,8 @@ const attempt = async (job, btn) => {
 };
 
 /* Invite code, kept through sign-in */
-const inHash = /^#join-([a-z0-9]{20,40})$/.exec(location.hash); if (inHash) store.set('code', inHash[1]);
+const inHash = /#join-([a-z0-9]{24})/.exec(location.hash); if (inHash) store.set('code', inHash[1]);
+addEventListener('hashchange', () => { if (/#join-[a-z0-9]{24}/.test(location.hash)) location.reload(); });
 const heldCode = () => inHash?.[1] || store.get('code');
 // Google sign-in is most reliable when the page and the sign-in page share one address.
 if (location.hostname.endsWith('.web.app')) location.replace(location.href.replace('.web.app', '.firebaseapp.com'));
@@ -55,6 +63,18 @@ const isDrawn = () => ['drawn', 'revealed'].includes(game?.status);
 const famList = () => Object.entries(fams).map(([id, f]) => ({ id, ...f })).sort((a, b) => a.c - b.c);
 const tone = c => COLORS[(c | 0) % COLORS.length], color = fam => tone(fams[fam]?.c);
 const village = () => Scene.village(famList().map(f => ({ id: f.id, name: f.name, color: tone(f.c), people: players.filter(p => p.fam === f.id).map(p => p.name) })));
+// Two cousins can share a name, so wherever that could confuse someone the house is added.
+const houseOf = p => fams[p?.fam]?.name || '';
+const label = p => !p ? '?' : players.some(q => q.id !== p.id && same(q.name, p.name)) && houseOf(p) ? `${p.name} (${houseOf(p)})` : p.name;
+const twinOf = p => players.find(q => q.id !== p.id && same(q.name, p.name));
+// The reason this list can't be drawn yet, or '' when it can. Used on screen and again on the locked list.
+const problem = (ps, fs) => {
+  const lost = ps.find(p => !fs[p.fam]); if (lost) return `${lost.name} has no house. Tap their name and choose one.`;
+  for (const p of ps) if (ps.some(q => q.id !== p.id && q.fam === p.fam && same(q.name, p.name))) return `There are two players called ${p.name} in the ${fs[p.fam].name} house. If it is one person who joined twice, remove one. If not, add an initial to tell them apart.`;
+  const c = SantaDraw.check(ps);
+  if (c.why === 'few') return 'Waiting for at least two cousins from different houses.';
+  return c.ok ? '' : `The ${fs[c.fam].name} house has ${c.size} of the ${ps.length} players, so some siblings would have to draw each other. You need ${c.short} more from other houses.`;
+};
 const inviteLink = () => location.origin + location.pathname + '#join-' + code;
 
 // Listen to data once, ignoring our own writes until the server has accepted them.
@@ -102,11 +122,12 @@ const onGame = async was => {
 };
 
 /* Full-screen moments */
+const glyphs = w => /\p{Script=Arabic}/u.test(w) ? [w] : window.Intl?.Segmenter ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(w)].map(x => x.segment) : /^[\x20-\u024f]*$/.test(w) ? [...w] : [w];
 const letters = who => [h('span', { style: 'position:absolute;opacity:0;pointer-events:none;animation:none;font-size:1px' }, who), ...who.split(/(?<=\s)/).map((w, wi, arr) => {
   const off = arr.slice(0, wi).join('').length;
-  return h('i', { 'aria-hidden': 'true', style: 'font-style:normal;display:inline-block' }, ...[...w].map((c, i) => h('span', { style: `animation-delay:${.45 + (off + i) * .07}s` }, c)));
+  return h('i', { 'aria-hidden': 'true', style: 'font-style:normal;display:inline-block' }, ...glyphs(w).map((c, i) => h('span', { style: `animation-delay:${.45 + (off + i) * .07}s` }, c)));
 })];
-const show = (title, text, who = '', more = '', acts = []) => { shown = true; document.body.classList.add('away'); $('sh').textContent = title; $('sp').textContent = text; $('more').textContent = more; $('acts').replaceChildren(...acts); $('who').replaceChildren(...(who ? letters(who) : [])); };
+const show = (title, text, who = '', more = '', acts = []) => { shown = true; document.body.classList.add('away'); $('sh').textContent = title; $('sp').textContent = text; $('more').textContent = more; $('acts').replaceChildren(...acts); $('who').replaceChildren(...(who ? letters(who) : [])); $('who').classList.toggle('tall', /[^\u0000-\u024f]/.test(who)); };
 const back = () => { shown = false; document.body.classList.remove('away'); Scene.mode('setup', $('hole')); };
 const storm = async () => {
   if (playing) return; playing = true; if ($('dlg').open) $('dlg').close();
@@ -123,10 +144,11 @@ const openGift = () => {
   show(`${me.name}, this is for you`, 'Make sure nobody else can see your screen.', '', '', [h('button', { class: 'white', id: 'open', onclick: reveal }, 'Unwrap it'), h('button', { class: 'text', onclick: close }, 'Later')]); $('open').focus({ preventScroll: true });
 };
 const close = () => { back(); render(); };
-const factText = () => [day(game.date) && `Swap day is ${day(game.date)}.`, game.budget && `Budget: ${game.budget}.`].filter(Boolean).join(' ');
+const factText = () => [day(game.date) && `Swap day ${game.date < today() ? 'was' : 'is'} ${day(game.date)}.`, game.budget && `Budget: ${game.budget}.`].filter(Boolean).join(' ');
 const reveal = () => {
   Scene.unwrap(); Sound.hush('storm'); Sound.duck(.3, 5); Sound.play('unwrap');
-  show('You are the Secret Santa for', '', mine.to, factText(), [h('button', { class: 'white', id: 'shut', onclick: close }, 'Got it, hide it')]); $('shut').focus({ preventScroll: true });
+  const home = houseOf(players.find(p => p.id === mine.toId));
+  show('You are the Secret Santa for', '', mine.to, [home && `${mine.to} is in the ${home} house.`, factText()].filter(Boolean).join(' '), [h('button', { class: 'white', id: 'shut', onclick: close }, 'Got it, hide it')]); $('shut').focus({ preventScroll: true });
   if (me.opened !== game.round) updateDoc(doc(db, 'players', user.uid), { opened: game.round }).catch(e => console.warn('opened', e.code));
 };
 
@@ -154,7 +176,7 @@ const signedOutView = () => [h('h2', {}, 'Join the game'), h('p', {}, 'Sign in s
 
 const create = e => attempt(async () => {
   const abc = 'abcdefghijkmnpqrstuvwxyz23456789', c = Array.from({ length: 24 }, () => abc[SantaDraw.rand(32)]).join(''), b = writeBatch(db);
-  b.set(doc(db, 'game/main'), { host: user.uid, status: 'open', round: 0, date: new Date().getFullYear() + '-12-25', budget: '' });
+  b.set(doc(db, 'game/main'), { host: user.uid, status: 'open', round: 0, date: new Date().getFullYear() + (today().slice(5) > '12-25') + '-12-25', budget: '' });
   b.set(doc(db, 'secrets/main'), { code: c }); b.set(doc(db, 'lobby', c), { fams: {} }); await b.commit();
 }, e.currentTarget);
 const createView = () => [h('h2', {}, 'Start the game'), h('p', {}, 'Nobody has set this up yet. Whoever presses the button becomes the host, adds the houses and shakes the globe.'), h('button', { class: 'main', id: 'create', onclick: create }, 'I am the host'), account()];
@@ -163,19 +185,24 @@ const joinForm = edit => {
   const opts = famList(); let pick = edit ? me.fam : opts.length === 1 ? opts[0].id : '';
   const name = h('input', { id: 'myname', maxlength: 24, autocomplete: 'given-name', value: edit ? me.name : (user.displayName || '').split(' ')[0] });
   const submit = async e => {
-    e.preventDefault(); const n = clean(name.value); if (!n) return name.focus(); if (!pick) return toast('Choose your house first');
-    if (players.some(p => p.id !== user.uid && p.name.toLowerCase() === n.toLowerCase())) return toast(`There is already a ${n}. Add an initial to tell you apart.`);
+    e.preventDefault(); const n = clean(name.value); if (!n) { name.focus(); return toast('Type your name first'); } if (!fams[pick]) return toast('Choose your house first');
+    if (players.some(p => p.id !== user.uid && p.fam === pick && same(p.name, n))) return toast(`There is already a ${n} in that house. Add an initial to tell you apart.`, 5000);
     const ref = doc(db, 'players', user.uid), c = isHost() ? code : heldCode();
     if (await attempt(() => edit ? updateDoc(ref, { name: n, fam: pick }) : setDoc(ref, { name: n, fam: pick, code: c, acct: user.displayName || '', opened: 0 }), e.submitter)) { editing = false; Sound.play('join'); render(); }
   };
   return h('form', { class: 'box', id: 'join', onsubmit: submit }, h('label', { class: 'f' }, 'Your name', name),
     h('fieldset', { class: 'pick' }, h('legend', {}, 'Your house (the same one as your brothers and sisters)'), ...opts.map(f => h('label', { css: tone(f.c) }, h('input', { type: 'radio', name: 'fam', id: 'r-' + f.id, value: f.id, checked: f.id === pick, onchange: () => pick = f.id }), art(HOUSE, tone(f.c)), f.name))),
+    h('p', { style: 'font-size:15px' }, 'Is your house missing? Ask the host to add it before you join.'),
     h('button', { class: 'main' }, edit ? 'Save' : 'Join the game'), edit && h('button', { type: 'button', onclick: () => { editing = false; render(); } }, 'Cancel'));
 };
+const pasteForm = () => h('form', { class: 'add', onsubmit: e => {
+  e.preventDefault(); const m = /join-([a-z0-9]{24})/.exec($('paste').value); if (!m) return toast('That is not the full invite link. Copy the whole message the host sent.', 5000);
+  store.set('code', m[1]); history.replaceState(null, '', location.pathname + location.search + '#join-' + m[1]); location.reload();
+} }, h('input', { id: 'paste', placeholder: 'Paste the invite link', 'aria-label': 'Invite link', autocomplete: 'off' }), h('button', {}, 'Open'));
 const joinView = () => {
   if (game.status !== 'open') return [h('h2', {}, 'The names are already drawn'), h('p', {}, 'This Google account is not in the game. If you joined with a different account, sign out and use that one. Otherwise ask the host to reopen the list.'), account()];
   const c = heldCode();
-  if (!c || invite === 'bad') return [h('h2', {}, 'You need the invite link'), h('p', {}, 'This game is only for the cousins. Open the full link the host sent you, and you can join from there.'), account()];
+  if (!c || invite === 'bad') return [h('h2', {}, 'You need the invite link'), h('p', {}, 'This game is only for the cousins. Open the full link the host sent you, or paste it here.'), pasteForm(), account()];
   if (invite === undefined) { invite = null; getDocFromServer(doc(db, 'lobby', c)).then(s => { invite = s.exists() ? 'ok' : 'bad'; fams = s.data()?.fams || {}; village(); render(); }, () => { invite = undefined; failed(); }); }
   if (!invite) return [h('h2', {}, 'One moment'), h('p', {}, 'Opening your invite.')];
   if (!famList().length) return [h('h2', {}, 'Almost ready'), h('p', {}, 'The host is still adding the houses. Try again in a minute.'), h('button', { class: 'main', onclick: () => { invite = undefined; render(); } }, 'Try again'), account()];
@@ -183,35 +210,56 @@ const joinView = () => {
 };
 
 const note = () => {
-  const c = SantaDraw.check(players), n = players.length;
-  if (c.why === 'few') return ['Waiting for at least two cousins from different houses.', false];
-  if (!c.ok) return [`The ${fams[c.fam]?.name} house has ${c.size} of the ${n} players, so some siblings would have to draw each other. You need ${c.short} more from other houses.`, false];
-  if (n === 2) return ['With two players, each simply gives to the other. Wait for a third to keep it secret.', true];
-  return [n % 2 ? `${n} cousins are in. An odd number is fine, because the draw makes a circle instead of pairs.` : `${n} cousins are in.`, true];
+  const n = players.length, why = problem(players, fams); if (why) return [why, false];
+  const twice = players.find(p => p.acct && players.some(q => q.id !== p.id && q.acct === p.acct)), twin = players.find(twinOf);
+  const extra = twice ? ` Two players use the Google name ${twice.acct}. If one person joined twice, remove one.` : twin ? ` Two cousins are called ${twin.name}, so their house is shown next to the name.` : '';
+  if (n === 2) return ['With two players, each simply gives to the other. Wait for a fourth to keep it secret.' + extra, true];
+  if (n === 3) return ['With three players, everyone can work out who has whom. Wait for a fourth to keep it secret.' + extra, true];
+  return [(n % 2 ? `${n} cousins are in. An odd number is fine, because the draw makes a circle instead of pairs.` : `${n} cousins are in.`) + extra, true];
 };
 const editPlayer = async p => {
-  const name = h('input', { id: 'pname', maxlength: 24, value: p.name }), sel = h('select', { id: 'pfam' }, ...famList().map(f => h('option', { value: f.id, selected: f.id === p.fam }, f.name)));
+  const name = h('input', { id: 'pname', maxlength: 24, value: p.name }), sel = h('select', { id: 'pfam' }, !fams[p.fam] && h('option', { value: '' }, 'Choose a house'), ...famList().map(f => h('option', { value: f.id, selected: f.id === p.fam }, f.name)));
   const r = await ask(p.name, p.acct ? `Signed in to Google as ${p.acct}. If you don't know this person, remove them.` : 'This Google account has no name.', [['Remove', 'remove'], ['Cancel', ''], ['Save', 'save']], h('label', { class: 'f', style: 'margin-top:14px' }, 'Name', name), h('label', { class: 'f', style: 'margin-top:12px' }, 'House', sel));
-  if (r === 'remove') attempt(() => deleteDoc(doc(db, 'players', p.id)));
-  if (r === 'save' && clean(name.value)) attempt(() => updateDoc(doc(db, 'players', p.id), { name: clean(name.value), fam: sel.value }));
+  const n = clean(name.value);
+  if (r === 'save') {
+    if (!n) return toast('A name needs at least one letter. Nothing was changed.'); if (!fams[sel.value]) return toast('Choose a house. Nothing was changed.');
+    if (players.some(q => q.id !== p.id && q.fam === sel.value && same(q.name, n))) return toast(`There is already a ${n} in that house. Nothing was changed.`, 5000);
+  }
+  if (r === 'remove' && await sure(`Remove ${p.name}?`, 'They can join again with the invite link until the globe is shaken.', 'Remove')) attempt(() => deleteDoc(doc(db, 'players', p.id)));
+  if (r === 'save') attempt(() => updateDoc(doc(db, 'players', p.id), { name: n, fam: sel.value }));
 };
 const chips = (f, host) => {
   const ps = players.filter(p => p.fam === f.id);
   return h('div', { class: 'kids' }, ...ps.map(p => host && game.status === 'open' ? h('button', { class: 'kid', css: tone(f.c), 'aria-label': 'Edit ' + p.name, onclick: () => editPlayer(p) }, p.name)
     : h('span', { class: 'kid plain', css: tone(f.c) }, p.name, isDrawn() && h('small', {}, p.opened === game.round ? 'opened' : 'not opened'))), !ps.length && h('span', { style: 'color:var(--soft)' }, 'Nobody yet'));
 };
-const saveFams = f => setDoc(doc(db, 'lobby', code), { fams: f });
-const houses = host => famList().map(f => {
+// Saves one house on its own, so quick edits or a second device never undo each other.
+const saveFam = async (id, f) => { if (!await attempt(() => updateDoc(doc(db, 'lobby', code), { ['fams.' + id]: f || deleteField() }))) { try { fams = (await getDocFromServer(doc(db, 'lobby', code))).data()?.fams || {}; village(); render(); } catch {} } };
+const renameHouse = (f, e) => {
+  const n = clean(e.target.value), no = why => { e.target.value = f.name; toast(why); };
+  if (!n) return no('A house needs a name'); if (n === f.name) { e.target.value = n; return; }
+  if (famList().some(x => x.id !== f.id && same(x.name, n))) return no(`There is already a ${n} house`);
+  fams = { ...fams, [f.id]: { name: n, c: f.c } }; saveFam(f.id, fams[f.id]);
+};
+const dropHouse = async f => {
+  // Someone may have joined this house a moment ago.
+  if (players.some(p => p.fam === f.id)) return toast(`Someone just joined the ${f.name} house`);
+  const { [f.id]: gone, ...rest } = fams; fams = rest; render(); saveFam(f.id, null);
+};
+// Anyone whose house was removed while they were joining
+const homeless = host => { const ps = players.filter(p => !fams[p.fam]); return ps.length && famList().length ? h('div', { class: 'fam' }, h('div', { class: 'top' }, h('b', {}, 'No house')), h('div', { class: 'kids' }, ...ps.map(p => host && game.status === 'open' ? h('button', { class: 'kid', css: '#4c6562', 'aria-label': 'Edit ' + p.name, onclick: () => editPlayer(p) }, p.name) : h('span', { class: 'kid plain', css: '#4c6562' }, p.name)))) : null; };
+const houses = host => [...famList().map(f => {
   const edit = host && game.status === 'open';
   return h('div', { class: 'fam' }, h('div', { class: 'top' }, art(HOUSE, tone(f.c)),
-    edit ? h('input', { id: 'h-' + f.id, value: f.name, maxlength: 24, 'aria-label': 'House name', onchange: e => { const n = clean(e.target.value); if (n && n !== f.name) attempt(() => saveFams({ ...fams, [f.id]: { name: n, c: f.c } })); } }) : h('b', { style: 'font-size:18px;flex:1' }, f.name),
-    edit && !players.some(p => p.fam === f.id) && h('button', { class: 'x', 'aria-label': `Remove the ${f.name} house`, onclick: () => { const { [f.id]: gone, ...rest } = fams; attempt(() => saveFams(rest)); } }, '×')), chips(f, host));
-});
+    edit ? h('input', { id: 'h-' + f.id, value: f.name, maxlength: 24, 'aria-label': 'House name', onchange: e => renameHouse(f, e) }) : h('b', { style: 'font-size:18px;flex:1' }, f.name),
+    edit && !players.some(p => p.fam === f.id) && h('button', { class: 'x', 'aria-label': `Remove the ${f.name} house`, onclick: () => dropHouse(f) }, '×')), chips(f, host));
+}), homeless(host)].filter(Boolean);
 const addHouse = e => {
-  e.preventDefault(); const i = $('newfam'), n = clean(i.value); if (!n) return i.focus();
-  if (famList().some(f => f.name.toLowerCase() === n.toLowerCase())) return toast(`There is already a ${n} house`);
+  e.preventDefault(); const i = $('newfam'), n = clean(i.value); if (!n) { i.focus(); return toast('Type a house name first'); }
+  if (famList().length >= 12) return toast('Twelve houses is the most the globe can hold');
+  if (famList().some(f => same(f.name, n))) return toast(`There is already a ${n} house`);
   const used = famList().map(f => f.c); let c = 0; while (used.includes(c)) c++;
-  i.value = ''; attempt(() => saveFams({ ...fams, ['f' + Date.now().toString(36)]: { name: n, c } }));
+  const id = 'f' + Date.now().toString(36) + SantaDraw.rand(1296).toString(36); i.value = ''; fams = { ...fams, [id]: { name: n, c } }; village(); render(); saveFam(id, fams[id]);
 };
 const shareInvite = async () => {
   const text = `Join our Secret Santa: ${inviteLink()}`;
@@ -220,7 +268,9 @@ const shareInvite = async () => {
 };
 const draw = async e => {
   const b = e.currentTarget, ref = doc(db, 'game/main');
-  if (game.status === 'open' && !await sure(`Shake the globe for ${players.length} cousins?`, 'The list closes and everyone gets their name right away. Check that nobody is missing.', 'Shake it')) return;
+  const key = ps => ps.map(p => [p.id, p.name, p.fam].join('|')).sort().join('\n'), agreed = game.status === 'open' ? key(players) : null;
+  if (agreed !== null && await ask(`Shake the globe for ${players.length} cousins?`, 'The list closes and everyone gets their name right away. Check that nobody is missing, and that there is nobody you do not know.', [['Cancel', ''], ['Shake it', 'yes']],
+    h('ul', { class: 'roll' }, ...famList().map(f => [f, players.filter(p => p.fam === f.id)]).filter(x => x[1].length).map(([f, ps]) => h('li', {}, h('b', {}, f.name + ': '), ps.map(p => p.name).join(', '))))) !== 'yes') return;
   attempt(async () => {
     // Close the list first, then read it fresh, so nobody can slip in half way.
     // A transaction never waits offline and goes through later, so a second device can't redraw names already handed out.
@@ -231,8 +281,9 @@ const draw = async e => {
     });
     const round = (await getDocFromServer(ref)).data().round + 1;
     const ps = (await getDocsFromServer(collection(db, 'players'))).docs.map(d => ({ id: d.id, name: d.data().name, fam: d.data().fam }));
-    const c = SantaDraw.circle(ps);
-    if (!c) { await updateDoc(ref, { status: 'open' }); throw new Error('!The list just changed and siblings can no longer be kept apart. Check the houses.'); }
+    const fs = (await getDocFromServer(doc(db, 'lobby', code))).data()?.fams || {};
+    const why = agreed !== null && key(ps) !== agreed ? 'Someone joined, left or changed their name just now. Check the list and shake again.' : problem(ps, fs), c = !why && SantaDraw.circle(ps);
+    if (!c) { await updateDoc(ref, { status: 'open' }); throw new Error('!' + (why || 'Siblings could not be kept apart. Check the houses.')); }
     const w = writeBatch(db); // saved all together, or not at all
     c.forEach((p, i) => { const to = c[(i + 1) % c.length]; w.set(doc(db, 'assignments', p.id), { to: to.name, toId: to.id, round }); });
     w.update(ref, { status: 'drawn', round }); await w.commit();
@@ -247,20 +298,20 @@ const mineBox = () => editing ? joinForm(true) : h('div', { class: 'who' }, `You
 const hostOpen = () => {
   const [msg, ok] = note(), has = famList().length;
   return [h('h2', {}, has ? 'Invite your cousins' : 'Add the houses'), h('p', {}, 'One house for each set of brothers and sisters. People in the same house never draw each other.'), ...houses(true),
-    has < 12 && h('form', { class: 'add', onsubmit: addHouse }, h('input', { id: 'newfam', placeholder: 'New house, such as a family name', 'aria-label': 'New house name', maxlength: 24, autocomplete: 'off' }), h('button', {}, 'Add')),
+    has >= 12 && h('p', {}, 'Twelve houses is the most the globe can hold.'), has < 12 && h('form', { class: 'add', onsubmit: addHouse }, h('input', { id: 'newfam', placeholder: 'New house, such as a family name', 'aria-label': 'New house name', maxlength: 24, autocomplete: 'off' }), h('button', {}, 'Add')),
     has && h('div', { class: 'box' }, h('b', {}, 'Invite link'), h('span', {}, 'Send this to the cousins only. Anyone who has it can join. If a stranger appears, tap their name to remove them.'), h('button', { id: 'share', onclick: shareInvite }, 'Share the invite')),
     ...(has ? me ? [mineBox()] : [h('b', {}, 'Are you playing too?'), joinForm(false)] : []), details(),
     has && h('div', { class: ok || players.length < 2 ? 'hint' : 'hint bad' }, msg), has && h('button', { class: 'main', id: 'go', disabled: !ok, onclick: draw }, 'Shake the globe'), account()];
 };
 const hostDrawing = () => [h('h2', {}, 'Finish the shake'), h('p', {}, 'The list is closed, but the names were not handed out yet. This can happen if the connection dropped.'), h('button', { class: 'main', onclick: draw }, 'Shake the globe'), h('button', { onclick: e => attempt(() => updateDoc(doc(db, 'game/main'), { status: 'open' }), e.currentTarget) }, 'Go back to the list'), account()];
-const waiting = () => [h('h2', {}, `You're in, ${me.name}`), h('div', { class: 'hint' }, game.status === 'drawing' ? 'The globe is about to shake.' : 'When the host shakes the globe, your gift appears here. You can close this page and open the same link later.'), facts(), ...houses(false), game.status === 'open' && mineBox(), account()];
+const waiting = () => [h('h2', {}, `You're in, ${me.name}`), h('div', { class: 'hint' }, game.status === 'drawing' ? 'The globe is about to shake.' : 'When the host shakes the globe, your gift appears here. You can close this page and open the same link later.'), game.status === 'open' && twinOf({ id: user.uid, name: me.name }) && h('div', { class: 'hint bad' }, `There is another ${me.name} in the game. Press Change and add an initial so people can tell you apart.`), facts(), ...houses(false), game.status === 'open' && mineBox(), account()];
 const chain = () => {
   const by = new Map(all.map(a => [a.id, a])), seq = [], nm = id => players.find(p => p.id === id); let at = all[0];
   do { seq.push(at.id); at = by.get(at.toId); } while (at && at !== all[0] && seq.length <= all.length); seq.push(all[0].id);
-  return h('ol', { id: 'chain' }, ...seq.map((id, i) => h('li', { css: color(nm(id)?.fam) }, i ? h('span', { 'aria-label': 'gives to' }, '→') : null, h('b', {}, nm(id)?.name || '?'))));
+  return h('ol', { id: 'chain' }, ...seq.map((id, i) => h('li', { css: color(nm(id)?.fam) }, i ? h('span', { 'aria-label': 'gives to' }, '→') : null, h('b', {}, label(nm(id))))));
 };
-const revealAll = async () => { if (await sure('Show everyone the whole circle?', 'All players will see who gave to whom. Do this only after the gifts are swapped.', 'Show everyone')) setting('status', 'revealed'); };
-const reopen = async () => { if (await sure('Reopen the list?', 'The current names are cancelled, and everyone gets a new name at the next shake. Warn anyone who has already bought a gift.', 'Reopen')) setting('status', 'open'); };
+const revealAll = async () => { if (await sure('Show everyone the whole circle?', (n => `All players will see who gave to whom. Do this only after the gifts are swapped.${n ? ` ${n} of ${players.length} have not opened theirs yet.` : ''}`)(players.filter(p => p.opened !== game.round).length), 'Show everyone')) setting('status', 'revealed'); };
+const reopen = async () => { if (await sure('Reopen the list?', (n => `Do this if someone has to drop out or was missed. Every name is cancelled, and everyone gets a new one at the next shake.${n ? ` ${n} of ${players.length} have already seen theirs, so warn them before they buy a gift.` : ''}`)(players.filter(p => p.opened === game.round).length), 'Reopen')) setting('status', 'open'); };
 const drawnView = () => {
   const left = players.filter(p => p.opened !== game.round).length, out = game.status === 'revealed';
   return [h('h2', {}, out ? 'The secret is out' : me ? 'Your gift is ready' : 'The names are drawn'),
