@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cousins' Secret Santa</title>
+<meta name="claude:search" content="A Secret Santa name picker for cousins. Add one house per set of siblings, shake a 3D snow globe to draw names, then open each sealed gift by passing the phone around or sending private links. Siblings never draw each other and odd numbers work. Cranberry red with a snowy village globe. Also known as a gift exchange or name draw generator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Yeseva+One&display=swap">
+<style>
+:root{color-scheme:light;--red:#8e1428;--deep:#560a18;--ink:#3c0913;--soft:#80505a;--paper:#fffaf7;--line:#eed9d6;--snow:#fff;--ice:#cfeaff;--show:"Yeseva One",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--deep)}
+body{margin:0;min-height:100vh;color:var(--snow);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(90% 80% at 32% 42%,#c32a41 0,#8e1428 46%,#560a18 100%)}
+h1,h2,p{margin:0}h1,h2{font-family:var(--show);font-weight:400;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(34px,4.4vw,52px)}h2{font-size:30px}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:12px;padding:8px 16px;font-weight:600;cursor:pointer;background:#f7e6e3;color:var(--ink)}
+button:hover{background:#f2d8d4}button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid #2b7fd0;outline-offset:2px}
+.main{background:var(--red);color:#fff;font-size:18px;min-height:58px;width:100%;border-radius:16px;box-shadow:0 5px 0 var(--deep);transition:transform .12s,box-shadow .12s}
+.main:hover{background:#a61930}.main:active{transform:translateY(4px);box-shadow:0 1px 0 var(--deep)}
+.white{background:#fff;color:var(--red);font-size:18px;min-height:58px;padding-inline:36px;border-radius:16px;box-shadow:0 5px 0 #d9a5a8}.white:hover{background:#fff0ee}
+.text{background:none;text-decoration:underline;text-underline-offset:3px;padding-inline:6px}.text:hover{background:none;text-decoration-thickness:2px}
+input{width:100%;min-height:44px;font-size:16px;border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:8px 12px}input::placeholder{color:#8d666d}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#labels span{position:absolute;left:0;top:0;background:#fff;color:var(--ink);font-weight:600;font-size:14px;line-height:1;padding:6px 10px;border-radius:99px;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis;border:2px solid var(--c);opacity:0}
+main{position:relative;pointer-events:none;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;max-width:1280px;margin:auto;padding:28px max(20px,3vw)}
+main>section,.hero>*:not(#hole){pointer-events:auto}
+.hero{position:sticky;top:28px;height:calc(100vh - 56px);min-height:440px;display:flex;flex-direction:column;gap:8px;pointer-events:none!important}
+.hero p{max-width:40ch;font-size:17px;color:#ffe3e1}#hole{flex:1}
+#panel{background:var(--paper);color:var(--ink);border-radius:26px;padding:26px;box-shadow:0 24px 60px #2d040c80;display:flex;flex-direction:column;gap:16px;align-self:start}
+#panel>p,.lead{color:var(--soft)}
+.fam{border-radius:18px;background:#fff;border:1.5px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;gap:10px;align-items:center}.top svg{width:38px;height:38px;flex:none}
+.top input{font-weight:700;font-size:18px;border-color:transparent;padding-inline:6px}.top input:hover{border-color:var(--line)}
+.x{flex:none;width:44px;padding:0;background:none;font-size:22px;line-height:1;color:var(--soft)}
+.kids{display:flex;flex-wrap:wrap;gap:6px}
+.kid{display:flex;align-items:center;border-radius:99px;color:#fff;background:var(--c);font-weight:600;padding-left:14px;overflow-wrap:anywhere}
+.kid button{background:none;color:#fff;min-height:40px;width:38px;padding:0;font-size:20px;line-height:1;border-radius:99px}.kid button:hover{background:#0002}
+.add{display:flex;gap:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two label{font-weight:600;font-size:15px}.two input{margin-top:4px;font-weight:400}
+#note{border-radius:14px;background:#e4f3fd;color:#12354f;padding:12px 14px}#note.bad{background:#ffe1dd;color:#7a1020;font-weight:600}
+#sample{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;color:var(--soft)}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1.5px solid var(--line)}.row svg{width:34px;height:34px;flex:none}
+.row div{flex:1;line-height:1.25;overflow-wrap:anywhere}.row b{display:block;font-size:17px}.row small{font-size:14px;color:var(--soft)}
+.row button{flex:none;min-width:max-content;white-space:nowrap;padding-inline:12px}.row .go{background:var(--red);color:#fff}.row .go:hover{background:#a61930}
+.links{display:flex;flex-wrap:wrap;gap:0 14px}
+#chain{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center;list-style:none;margin:0;padding:0}
+#chain li{display:flex;align-items:center;gap:6px;font-weight:600}#chain b{background:var(--c);color:#fff;border-radius:99px;padding:6px 13px}
+footer{position:relative;background:var(--deep);padding:36px max(20px,5vw);display:flex;flex-wrap:wrap;gap:10px 48px;align-items:center;justify-content:center;color:#ffdfdc}
+footer p{max-width:62ch}footer button{color:#fff}
+#show{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;text-align:center;padding:max(26px,5vh) 20px max(26px,5vh);pointer-events:none;overflow:auto}
+#show>*{flex:none}#show #stage{flex:1 1 220px;width:100%;min-height:200px}#show button{pointer-events:auto}
+#show h2{font-size:clamp(28px,4.4vw,44px)}#show p{font-size:18px;color:#ffe3e1;max-width:38ch;margin-top:8px}
+#who{font-family:var(--show);font-size:clamp(54px,12vw,132px);line-height:1.05;overflow-wrap:anywhere;max-width:100%;text-shadow:0 6px 0 #56081890}
+#who span{display:inline-block;white-space:pre;animation:pop .7s cubic-bezier(.2,1.7,.4,1) both}
+@keyframes pop{from{opacity:0;transform:translateY(90px) scale(.2) rotate(-14deg)}}
+.acts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:12px;min-height:64px}
+#show .text{color:#fff}
+.away main,.away footer{display:none}.away #show{display:flex}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.on{animation:flash 1.3s ease-out}@keyframes flash{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+dialog{border:0;border-radius:24px;padding:26px;width:min(440px,calc(100vw - 32px));background:var(--paper);color:var(--ink);box-shadow:0 24px 80px #0008}dialog::backdrop{background:#2d040cb8}
+dialog h2{font-size:26px;margin-bottom:8px}dialog input{margin-top:14px}dialog .acts{justify-content:flex-end;min-height:0;margin-top:20px}dialog .go{background:var(--red);color:#fff}dialog .go:hover{background:#a61930}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,90px);background:#fff;color:var(--ink);font-weight:600;border-radius:99px;padding:12px 22px;box-shadow:0 10px 30px #0006;transition:transform .3s;max-width:calc(100vw - 32px)}#toast.on{transform:translate(-50%,0)}
+[hidden]{display:none!important}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);padding:22px 0 0;gap:0}.hero{position:relative;top:0;height:min(76vh,600px);padding-inline:20px;text-align:center;align-items:center}#hole{width:100%}#panel{border-radius:26px 26px 0 0;padding:24px 18px 30px;width:100%;max-width:720px;margin:auto}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<main>
+  <section class="hero">
+    <h1>Cousins' Secret Santa</h1>
+    <p id="tag">Every family gets a house and every cousin gets a snowman. Shake the globe to draw names.</p>
+    <div id="hole"></div>
+  </section>
+  <section id="panel" aria-live="off"></section>
+</main>
+<footer>
+  <p>Everyone is placed in one big secret circle, and each cousin gives to the next. Nobody is left out, and brothers and sisters are never side by side.</p>
+  <button class="text" id="paste">Got a gift link that didn't open?</button>
+  <button class="text" id="mute">Turn sound off</button>
+</footer>
+<div id="show" aria-live="polite"><h2 id="sh"></h2><p id="sp"></p><div id="who"></div><div id="stage"></div><p id="more"></p><div class="acts" id="acts"></div></div>
+<div id="flash"></div>
+<dialog id="dlg" aria-labelledby="dh"><form method="dialog"><h2 id="dh"></h2><p id="dp"></p><input id="di" aria-label="Link" hidden><div class="acts"><button value="no" id="dn">Cancel</button><button value="yes" id="dy" class="go"></button></div></form></dialog>
+<div id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="draw.js"></script>
+<script src="scene.js"></script>
+<script>
+{
+// Where the page lives, for the private links. Hosted anywhere else, it uses its own address.
+const HOME = 'https://claude.ai/artifact/EsLXML3KTMDj6dgBqvH1CR';
+const COLORS = ['#1b7d66', '#c9541f', '#3566c4', '#8746ab', '#a86c00', '#c23565', '#47802f', '#1d7f97', '#8b5a3c', '#5458bd'];
+const $ = id => document.getElementById(id), KEY = 'cousin-santa-1', calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) k.startsWith('on') ? e[k] = v : k === 'css' ? e.style.setProperty('--c', v) : e.setAttribute(k, v); e.append(...kids.filter(x => x != null)); return e; };
+const art = (html, c) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true" style="color:${c}">${html}</svg>`; return t.content.firstChild; };
+const HOUSE = '<path d="M6 19h28v17H6z" fill="currentColor"/><path d="M28 6h5v9h-5z" fill="#8c4a3c"/><path d="M20 4 2 20l3 3L20 10l15 13 3-3z" fill="#dcebf8"/><path d="M17 26h7v10h-7z" fill="#fff3e2"/><path d="M9 24h5v5H9zM27 24h5v5h-5z" fill="#ffd98a"/>';
+const GIFT = '<path d="M5 17h30v19H5z" fill="currentColor"/><path d="M3 11h34v8H3z" fill="currentColor"/><path d="M3 18h34v2H3z" fill="#0003"/><path d="M17 11h6v25h-6z" fill="#fff"/><path d="M20 11C10 12 7 2 13 3c4 0 6 5 7 8 1-3 3-8 7-8 6-1 3 9-7 8z" fill="none" stroke="currentColor" stroke-width="3"/>';
+const OPEN = '<path d="M5 20h30v16H5z" fill="currentColor"/><path d="M5 20h30v3H5z" fill="#0003"/><path d="M17 20h6v16h-6z" fill="#fff"/><path d="m3 13 31-9 2 6L5 19z" fill="currentColor"/>';
+
+let uid = 1; const id = () => 'f' + uid++;
+const sample = () => ({ sample: true, fams: [['Thomas', 'Maya', 'Arjun', 'Leo'], ['Mathew', 'Zoe', 'Ethan', 'Ria'], ['George', 'Sam', 'Tara', 'Kiran'], ['Carter', 'Anna', 'Noah']].map(([name, ...people], c) => ({ id: id(), name, c, people })), budget: '', date: new Date().getFullYear() + '-12-25', gifts: null, quiet: false });
+let S;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const people = () => S.fams.flatMap(f => f.people.map(name => ({ name, fam: f.id, c: f.c })));
+const plural = (n, a, b = a + 's') => n + ' ' + (n === 1 ? a : b);
+const homeName = f => f.name.trim() || 'House ' + (S.fams.indexOf(f) + 1 || '');
+const village = () => Scene.village(S.fams.map(f => ({ id: f.id, name: homeName(f), color: COLORS[f.c % 10], people: f.people })));
+let tt; const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 2600); };
+const ask = (title, text, yes, input) => new Promise(done => { const d = $('dlg'); $('dh').textContent = title; $('dp').textContent = text; $('dy').textContent = yes; $('di').hidden = input == null; $('di').value = input || ''; d.returnValue = 'no'; d.onclose = () => done(d.returnValue === 'yes' ? $('di').value || true : false); d.showModal(); if (input != null) $('di').select(); });
+
+/* Sound: small bells made on the spot */
+let ac; const bell = (f, at = 0, vol = .12, len = 1.6) => { if (S.quiet) return; try { ac ||= new AudioContext(); ac.resume(); const t = ac.currentTime + at; [[1, 1], [2.76, .35], [5.4, .12]].forEach(([m, v]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + len / m); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len); }); } catch {} };
+const muteText = () => $('mute').textContent = S.quiet ? 'Turn sound on' : 'Turn sound off';
+$('mute').onclick = () => { S.quiet = !S.quiet; muteText(); save(); bell(1047); };
+
+/* Setup */
+const setupView = focus => {
+  const list = h('div', { style: 'display:grid;gap:12px' });
+  S.fams.forEach(f => {
+    const nameIn = h('input', { id: 'n-' + f.id, value: f.name, maxlength: 24, 'aria-label': 'Family name', placeholder: 'Family name', autocomplete: 'off', oninput: e => { f.name = e.target.value; village(); save(); note(); } });
+    const inp = h('input', { id: 'a-' + f.id, placeholder: 'Add a name, or several with commas', 'aria-label': 'Add cousins to ' + homeName(f), autocomplete: 'off', maxlength: 300 });
+    const add = e => {
+      e.preventDefault(); const names = inp.value.split(/[,\n;]+/).map(s => s.trim().replace(/\s+/g, ' ').slice(0, 24)).filter(Boolean); if (!names.length) return inp.focus();
+      const dupes = []; for (const n of names) { const all = people(); if (all.length >= 40) { toast('That is the limit: 40 cousins'); break; } all.some(p => p.name.toLowerCase() === n.toLowerCase()) ? dupes.push(n) : f.people.push(n); }
+      if (dupes.length) toast(`${dupes[0]} is already in. Add an initial to tell them apart.`); else bell(1319, 0, .06, .7);
+      changed('a-' + f.id);
+    };
+    list.append(h('div', { class: 'fam' },
+      h('div', { class: 'top' }, art(HOUSE, COLORS[f.c % 10]), nameIn, h('button', { class: 'x', type: 'button', 'aria-label': `Remove ${homeName(f)}`, onclick: () => { const i = S.fams.indexOf(f); S.fams.splice(i, 1); changed(); undo(`${homeName(f)} removed`, () => S.fams.splice(i, 0, f)); } }, '×')),
+      f.people.length ? h('div', { class: 'kids' }, ...f.people.map((n, i) => h('span', { class: 'kid', css: COLORS[f.c % 10] }, n, h('button', { type: 'button', 'aria-label': 'Remove ' + n, onclick: () => { f.people.splice(i, 1); changed('a-' + f.id); } }, '×')))) : null,
+      h('form', { class: 'add', onsubmit: add }, inp, h('button', {}, 'Add'))));
+  });
+  $('panel').replaceChildren(
+    h('h2', {}, "Who's playing?"), h('p', {}, 'Make one house for each set of brothers and sisters. People in the same house never draw each other.'),
+    S.sample ? h('div', { id: 'sample' }, 'These are sample names.', h('button', { type: 'button', onclick: () => { S.sample = false; S.fams = [0, 1, 2].map(c => ({ id: id(), name: '', c, people: [] })); changed('n-' + S.fams[0].id); } }, 'Clear and add ours')) : '',
+    list,
+    h('button', { type: 'button', id: 'addfam', onclick: () => { if (S.fams.length >= 12) return toast('That is the limit: 12 houses'); const used = S.fams.map(f => f.c); let c = 0; while (used.includes(c)) c++; const f = { id: id(), name: '', c, people: [] }; S.fams.push(f); changed('n-' + f.id); } }, 'Add a house'),
+    h('div', { class: 'two' }, h('label', {}, 'Swap day', h('input', { type: 'date', id: 'date', value: S.date, oninput: e => { S.date = e.target.value; save(); } })), h('label', {}, 'Budget', h('input', { id: 'budget', value: S.budget, maxlength: 24, placeholder: 'Optional', autocomplete: 'off', oninput: e => { S.budget = e.target.value; save(); } }))),
+    h('div', { id: 'note', role: 'status' }), h('button', { class: 'main', id: 'go', type: 'button', onclick: draw }, 'Shake the globe'));
+  note(); if (focus) $(focus)?.focus({ preventScroll: focus[0] === 'a' });
+};
+const undo = (msg, back) => { toast(msg); const b = h('button', { class: 'text', style: 'min-height:0;padding:0 0 0 12px', onclick: () => { back(); changed(); toast('House is back'); } }, 'Undo'); $('toast').append(b); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 6000); };
+const note = () => {
+  const all = people(), c = SantaDraw.check(all), n = all.length, el = $('note'); if (!el) return;
+  let m; const big = !c.ok && c.why === 'big' && S.fams.find(f => f.id === c.fam);
+  if (c.why === 'few') m = 'Add at least two cousins from different houses to start.';
+  else if (big) m = `${big.name.trim() ? `The ${homeName(big)} house` : homeName(big)} has ${c.size} of the ${n} players, so some siblings would have to draw each other. Add ${c.short} more from other houses.`;
+  else if (n === 2) m = 'With only two players, each simply gives to the other. Add a third to keep it secret.';
+  else if (n % 2) m = `${n} cousins is an odd number, and that's fine. Everyone gives one gift and gets one, because the draw makes a circle instead of pairs.`;
+  else m = `${n} cousins, ready to draw. Everyone gives one gift and gets one.`;
+  el.textContent = m; el.className = c.why === 'big' ? 'bad' : ''; $('go').disabled = !c.ok;
+};
+const changed = focus => { village(); save(); render(focus); };
+
+/* The draw */
+const show = (title, text, who = '', more = '', acts = []) => { document.body.classList.add('away'); $('sh').textContent = title; $('sp').textContent = text; $('more').textContent = more; $('acts').replaceChildren(...acts); $('who').replaceChildren(...(who ? [h('span', { class: 'sr', style: 'position:absolute;opacity:0;pointer-events:none;animation:none;font-size:1px' }, who), ...who.split(/(?<=\s)/).map((w, wi, arr) => { const off = arr.slice(0, wi).join('').length; const box = h('i', { 'aria-hidden': 'true', style: 'font-style:normal;display:inline-block' }); [...w].forEach((c, i) => box.append(h('span', { style: `animation-delay:${.45 + (off + i) * .07}s` }, c))); return box; })] : [])); };
+const back = () => { document.body.classList.remove('away'); Scene.mode('setup', $('hole')); };
+const wait = ms => new Promise(r => setTimeout(r, calm ? Math.min(ms, 300) : ms));
+let busy = false;
+const draw = async () => {
+  if (busy) return; const c = SantaDraw.circle(people()); if (!c) return note(); busy = true;
+  // Names are sealed straight away, in list order, so the saved data gives nothing away at a glance.
+  const order = people().map(p => p.name);
+  S.gifts = c.map((p, i) => ({ name: p.name, c: p.c, opened: false, t: SantaDraw.seal({ from: p.name, to: c[(i + 1) % c.length].name, date: S.date, budget: S.budget.trim(), c: p.c }) })).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)); save();
+  show('Shaking the globe', 'Hold on to your hats.'); Scene.mode('storm', $('stage')); Scene.storm(true);
+  [0, .25, .5, .75, 1.1, 1.35, 1.6, 2, 2.3, 2.6, 3, 3.2, 3.4, 3.6].forEach((t, i) => bell([784, 988, 1175, 1568, 1319][i % 5], calm ? i * .03 : t, .05, .8));
+  await wait(1900); $('sh').textContent = 'Keeping siblings apart'; $('sp').textContent = 'Checking every house in the village.';
+  await wait(1900); $('sh').textContent = `Wrapping ${S.gifts.length} secrets`; $('sp').textContent = 'No peeking.';
+  await wait(1500); $('flash').classList.add('on'); bell(1047, 0, .12); bell(1568, .12, .12); bell(2093, .24, .1);
+  await wait(240); Scene.storm(false); busy = false; back(); render(); scrollTo(0, 0); setTimeout(() => $('flash').classList.remove('on'), 1400);
+};
+
+/* Sealed gifts */
+const address = () => { try { if (self === top && /^https?:/.test(location.protocol)) return location.href.split('#')[0]; } catch {} return HOME; };
+const sealedView = () => {
+  const left = S.gifts.filter(g => !g.opened).length, n = S.gifts.length;
+  $('panel').replaceChildren(
+    h('h2', {}, left === n ? `${n} gifts are wrapped` : left ? `${left} still wrapped` : 'Every gift is open'),
+    h('p', {}, 'Nobody has seen the list, not even you. Pass the phone around so each cousin opens their own, or send each one a private link.'),
+    h('div', {}, ...S.gifts.map(g => h('div', { class: 'row' }, art(g.opened ? OPEN : GIFT, COLORS[g.c % 10]), h('div', {}, h('b', {}, g.name), h('small', {}, g.opened ? 'Opened here' : g.sent ? 'Link made' : 'Wrapped')),
+      h('button', { type: 'button', 'aria-label': 'Copy private link for ' + g.name, onclick: () => copy(g) }, 'Copy link'), h('button', { type: 'button', class: 'go', 'aria-label': 'Open the gift for ' + g.name, onclick: () => mine(g) }, 'Open')))),
+    h('div', { id: 'circle' }),
+    h('div', { class: 'links' }, h('button', { class: 'text', onclick: circle }, 'Show the whole circle'), h('button', { class: 'text', onclick: async () => { if (await ask('Draw again?', 'Everyone gets a new name. Links you already sent will show the old ones, so send new links.', 'Draw again')) draw(); } }, 'Draw again'), h('button', { class: 'text', onclick: async () => { if (await ask('Change the list?', 'This throws away the current draw. Links you already sent will be out of date.', 'Change the list')) { S.gifts = null; save(); render(); scrollTo(0, 0); } } }, 'Change the list')));
+};
+const copy = async g => {
+  const base = address(), url = base + '#gift-' + g.t, msg = `${g.name}, your Secret Santa gift is wrapped and waiting. Only you should open this: ${url}`;
+  if (!base) return toast('Links work once this page is online');
+  try { await navigator.clipboard.writeText(msg); toast(`Copied. Send it only to ${g.name}.`); } catch { await ask('Copy this message', `Send it only to ${g.name}.`, 'Done', msg); }
+  g.sent = true; save(); sealedView();
+};
+const circle = async () => {
+  if (!await ask('Spoil the surprise?', 'This shows who everyone is buying for. Best kept until the gifts are swapped.', 'Show everyone')) return;
+  const by = new Map(S.gifts.map(g => [g.name, g])); let at = S.gifts[0]; const seq = []; do { seq.push(at); at = by.get(SantaDraw.open(at.t).to); } while (at && at !== S.gifts[0] && seq.length < 99); seq.push(S.gifts[0]);
+  $('circle').replaceChildren(h('p', { style: 'font-weight:700;margin-bottom:8px' }, 'Who gives to whom'), h('ol', { id: 'chain' }, ...seq.map((g, i) => h('li', { css: COLORS[g.c % 10] }, i ? h('span', { 'aria-label': 'gives to' }, '→') : null, h('b', {}, g.name)))), h('button', { class: 'text', onclick: () => $('circle').replaceChildren() }, 'Hide'));
+};
+
+/* Opening one gift */
+const day = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) : ''; };
+const mine = async g => { if (g.opened && !await ask(`Open ${g.name}'s gift again?`, 'It has already been opened on this device. Only the owner should look.', 'Open it')) return; const y = scrollY; unwrap(SantaDraw.open(g.t), () => { g.opened = true; save(); }, () => { back(); render(); scrollTo(0, y); }); };
+const unwrap = (d, seen, done) => {
+  if (!d) return toast('This gift could not be read');
+  const first = () => {
+    Scene.wrap(COLORS[(d.c | 0) % 10]); Scene.mode('gift', $('stage'));
+    show(`${d.from}, this is for you`, done ? 'Make sure nobody else can see the screen.' : 'Inside is the cousin you are buying for.', '', '', [h('button', { class: 'white', id: 'open', onclick: reveal }, 'Unwrap it'), ...(done ? [h('button', { class: 'text', onclick: done }, `I'm not ${d.from}`)] : [])]); $('open').focus({ preventScroll: true });
+  };
+  const reveal = () => {
+    seen?.(); Scene.unwrap(); [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => bell(f, i * .09, .11, 2.2));
+    const extra = [day(d.date) && `Swap day is ${day(d.date)}.`, d.budget && `Budget: ${d.budget}.`].filter(Boolean).join(' ');
+    show('You are the Secret Santa for', '', d.to, extra, [h('button', { class: 'white', id: 'shut', onclick: done || first }, done ? 'Got it, hide it' : 'Wrap it up again')]); $('shut').focus({ preventScroll: true });
+  };
+  first();
+};
+const fromHash = () => {
+  const m = /^#gift-([a-z2-7]+)$/i.exec(location.hash); if (!m) return false;
+  const d = SantaDraw.open(m[1].toLowerCase());
+  if (!d) { ask('This gift link is incomplete', 'Part of the link is missing. Ask for it again and open the whole thing.', 'OK'); return false; }
+  unwrap(d); return true;
+};
+$('paste').onclick = async () => { const v = await ask('Paste your gift link', 'Paste the whole message or link you were sent.', 'Open my gift', ''); if (!v) return; const m = /#?gift-([a-z2-7]+)/i.exec(v), d = m && SantaDraw.open(m[1].toLowerCase()); d ? unwrap(d) : toast('That link is incomplete. Ask for it again.'); };
+
+const render = focus => S.gifts ? sealedView() : setupView(focus);
+const start = data => {
+  let s = data?.S; if (!s) try { s = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  S = s && Array.isArray(s.fams) ? s : sample(); uid = Math.max(uid, ...S.fams.map(f => +f.id.slice(1) + 1 || 1));
+  muteText(); village(); render(); fromHash();
+};
+addEventListener('hashchange', () => { if (!busy) fromHash() || (document.body.classList.contains('away') && (back(), render())); });
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S })); hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>

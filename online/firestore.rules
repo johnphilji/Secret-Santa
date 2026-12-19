@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function gamePath() { return /databases/$(db)/documents/game/main; }
+    function game() { return get(gamePath()).data; }
+    function isHost() { return signedIn() && exists(gamePath()) && game().host == request.auth.uid; }
+    function isPlayer() { return signedIn() && exists(/databases/$(db)/documents/players/$(request.auth.uid)); }
+    function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+
+    // The game: whoever creates it first is the host for good.
+    match /game/main {
+      function shape(d) {
+        return d.keys().hasOnly(['host', 'status', 'round', 'date', 'budget']) && d.keys().hasAll(['host', 'status', 'round'])
+          && d.status in ['open', 'drawing', 'drawn', 'revealed'] && d.round is int
+          && d.get('date', '') is string && d.get('date', '').size() <= 10
+          && d.get('budget', '') is string && d.get('budget', '').size() <= 24;
+      }
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.host == request.auth.uid
+        && request.resource.data.status == 'open' && request.resource.data.round == 0 && shape(request.resource.data);
+      // Once everyone can see the circle it can't be quietly hidden again: the host has to reopen the list.
+      allow update: if isHost() && request.resource.data.host == resource.data.host && shape(request.resource.data)
+        && (resource.data.status != 'revealed' || request.resource.data.status in ['revealed', 'open']);
+    }
+
+    // The invite code, for the host only. Cousins get it from the invite link.
+    match /secrets/main {
+      allow get: if isHost();
+      allow create: if signedIn() && getAfter(gamePath()).data.host == request.auth.uid;
+    }
+
+    // House names. Only readable by someone who already has the code; it can't be listed.
+    match /lobby/{code} {
+      allow get: if signedIn();
+      allow create, update: if signedIn() && code.size() >= 20 && getAfter(gamePath()).data.host == request.auth.uid
+        && request.resource.data.keys().hasOnly(['fams']) && request.resource.data.fams is map && request.resource.data.fams.size() <= 12;
+    }
+
+    match /players/{id} {
+      function shape(d) {
+        return d.keys().hasOnly(['name', 'fam', 'code', 'acct', 'opened'])
+          && text(d.name, 24) && text(d.fam, 24) && text(d.code, 40) && d.opened is int
+          && d.fam in get(/databases/$(db)/documents/lobby/$(d.code)).data.fams;
+      }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      allow get: if signedIn() && id == request.auth.uid; // so a newcomer can see they have not joined yet
+      allow read: if isPlayer() || isHost();
+      allow create: if signedIn() && id == request.auth.uid && game().status == 'open' && shape(request.resource.data)
+        && request.resource.data.opened == 0 && request.resource.data.acct == request.auth.token.get('name', '');
+      allow update: if signedIn() && shape(request.resource.data) && (
+        (game().status == 'open' && (id == request.auth.uid || isHost()) && changed().hasOnly(['name', 'fam']))
+        || (id == request.auth.uid && game().status in ['drawn', 'revealed'] && changed().hasOnly(['opened'])
+            && request.resource.data.opened == game().round));
+      allow delete: if signedIn() && game().status == 'open' && (id == request.auth.uid || isHost());
+    }
+
+    // Who each player is buying for. Each player can read only their own, and that includes the host.
+    match /assignments/{id} {
+      allow get: if signedIn() && ((id == request.auth.uid && game().status == 'drawn')
+        || (game().status == 'revealed' && (isPlayer() || isHost())));
+      allow list: if signedIn() && game().status == 'revealed' && (isPlayer() || isHost());
+      allow create, update: if isHost() && game().status == 'drawing'
+        && request.resource.data.keys().hasOnly(['to', 'toId', 'round']) && text(request.resource.data.to, 24)
+        && request.resource.data.round == game().round + 1;
+    }
+  }
+}

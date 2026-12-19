@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cousins' Secret Santa</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#8e1428">
+<meta property="og:title" content="Cousins' Secret Santa">
+<meta property="og:description" content="Join with your name, then find out who you're buying for.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M4 12h32v24H4z' fill='%238e1428'/%3E%3Cpath d='M17 12h6v24h-6zM4 18h32v3H4z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Yeseva+One&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<main>
+  <section class="hero">
+    <h1>Cousins' Secret Santa</h1>
+    <p>Every family gets a house, and every cousin who joins gets a snowman.</p>
+    <div id="hole"></div>
+  </section>
+  <section id="panel"><h2>One moment</h2><p>Finding the game.</p></section>
+</main>
+<footer>
+  <p>Everyone is placed in one big secret circle, and each cousin gives to the next. Nobody is left out, and brothers and sisters never draw each other.</p>
+  <button class="text" id="mute">Turn sound off</button>
+</footer>
+<div id="show" aria-live="polite"><h2 id="sh"></h2><p id="sp"></p><div id="who"></div><div id="stage"></div><p id="more"></p><div class="acts" id="acts"></div></div>
+<div id="flash"></div>
+<dialog id="dlg" aria-labelledby="dh"><form method="dialog"><h2 id="dh"></h2><p id="dp"></p><div id="dbody"></div><div class="acts" id="dacts"></div></form></dialog>
+<div id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="draw.js"></script>
+<script src="scene.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
