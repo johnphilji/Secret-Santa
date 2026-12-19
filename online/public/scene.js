@@ -20,10 +20,10 @@ const Scene = (() => {
   sun.position.set(-5, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3.4, bottom: -3, near: 1, far: 20 });
   sun.shadow.bias = -.0015; sun.shadow.normalBias = .02; scene.add(sun);
-  const rim = new T.DirectionalLight(0xff8f9c, .55); rim.position.set(6, 2, -5); scene.add(rim);
+  const rim = new T.DirectionalLight(0xbfe2ff, .6); rim.position.set(6, 2, -5); scene.add(rim);
   {
     const env = new T.Scene(), card = (c, x, y, z, w, h) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c, side: 2 })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
-    env.background = new T.Color(0x3a0a14);
+    env.background = new T.Color(0x16343a);
     card(0xffffff, -6, 5, 5, 6, 5); card(0xffd9c4, 7, 2, 3, 2, 8); card(0xbfdcff, 0, 8, -4, 9, 3); card(0xffc890, 4, -3, 6, 9, 3);
     const pm = new T.PMREMGenerator(R); scene.environment = pm.fromScene(env, .04).texture;
   }
@@ -107,13 +107,13 @@ const Scene = (() => {
     const write = () => {
       const g = x.createLinearGradient(0, 0, 1024, 230); g.addColorStop(0, '#f6d9a6'); g.addColorStop(.5, '#d9a861'); g.addColorStop(1, '#f3d29b');
       x.fillStyle = g; x.fillRect(0, 0, 1024, 230); x.strokeStyle = '#6b3a14'; x.lineWidth = 5; x.strokeRect(20, 20, 984, 190);
-      x.fillStyle = '#4a1d10'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '104px "Yeseva One", Georgia, serif'; x.fillText('Secret Santa ' + new Date().getFullYear(), 512, 120, 900); tex.needsUpdate = true;
+      x.fillStyle = '#4a1d10'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '150px "Grand Hotel", Georgia, serif'; x.fillText('Secret Santa ' + new Date().getFullYear(), 512, 112, 900); tex.needsUpdate = true;
     };
-    write(); document.fonts?.load('104px "Yeseva One"').then(write, () => {});
+    write(); document.fonts?.load('150px "Grand Hotel"').then(write, () => {});
     const plate = new T.Mesh(new T.CylinderGeometry(1.875, 1.955, .38, 40, 1, true, -.44, .88), new T.MeshStandardMaterial({ map: tex, roughness: .38, metalness: .35, envMapIntensity: .9 }));
     plate.position.y = -1.67; world.add(plate);
     const sc = document.createElement('canvas'); sc.width = sc.height = 128; const sx = sc.getContext('2d'), sg = sx.createRadialGradient(64, 64, 20, 64, 64, 64);
-    sg.addColorStop(0, 'rgba(30,0,6,.75)'); sg.addColorStop(1, 'rgba(30,0,6,0)'); sx.fillStyle = sg; sx.fillRect(0, 0, 128, 128);
+    sg.addColorStop(0, 'rgba(38,66,96,.55)'); sg.addColorStop(1, 'rgba(38,66,96,0)'); sx.fillStyle = sg; sx.fillRect(0, 0, 128, 128);
     const st = new T.CanvasTexture(sc), shade = (s, y, to) => { const o = new T.Mesh(new T.PlaneGeometry(s, s), new T.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false })); o.rotation.x = -Math.PI / 2; o.position.y = y; o.renderOrder = -5; to.add(o); return o; };
     shade(7.4, -2.43, world); shade(5.6, -1.02, giftWorld);
   }
@@ -182,7 +182,7 @@ const Scene = (() => {
   const drop = (i, any) => { const a = rnd(0, 6.28), r = Math.sqrt(Math.random()) * 1.9, y = any ? rnd(-.6, 1.9) : rnd(1.1, 2); const lim = Math.sqrt(Math.max(.1, 4.4 - y * y)); const q = Math.min(r, lim); snow.pos.setXYZ(i, Math.cos(a) * q, y, Math.sin(a) * q); vel[i * 3] = vel[i * 3 + 1] = vel[i * 3 + 2] = 0; };
   for (let i = 0; i < N; i++) { drop(i, true); snow.tint(i, '#ffffff'); snow.dat.setXY(i, rnd(.02, .05), rnd(.65, 1)); } snow.touch();
   const air = points(150, false); air.renderOrder = 8; scene.add(air); const airv = [];
-  for (let i = 0; i < 150; i++) { air.pos.setXYZ(i, rnd(-11, 11), rnd(-6, 6), rnd(-9, 4)); air.tint(i, '#ffe9ea'); air.dat.setXY(i, rnd(.04, .14), rnd(.15, .5)); airv.push([rnd(.12, .4), rnd(0, 6)]); } air.touch();
+  for (let i = 0; i < 150; i++) { air.pos.setXYZ(i, rnd(-11, 11), rnd(-6, 6), rnd(-9, 4)); air.tint(i, '#ffffff'); air.dat.setXY(i, rnd(.04, .14), rnd(.15, .5)); airv.push([rnd(.12, .4), rnd(0, 6)]); } air.touch();
   const CN = 16, CL = 22, comets = points(CN * CL, true); comets.renderOrder = 4; inside.add(comets); const runs = Array(CN).fill(null);
   const cc = ['#ffe39c', '#ff8a96', '#a5e6ff', '#ffffff'];
 
@@ -274,7 +274,7 @@ const Scene = (() => {
     const r = hole.getBoundingClientRect(); if (!r.width || r.bottom < -40) { if (cur?.blank) return; R.clear(); cur = { blank: true }; for (const h of houses.values()) h.tag.style.opacity = 0; return; }
     if (!calm) timeU.value += dt;
     const isGift = mode === 'gift', units = isGift ? Math.max(4.6 * H / r.height, 4.4 * W / r.width * H / W) : Math.max(5.5 * H / r.height, 5.2 * H / r.width);
-    const want = { x: r.left + r.width / 2, y: r.top + r.height / 2, d: units / (2 * TAN) };
+    const want = { x: r.left + r.width / 2, y: r.bottom - (isGift ? 1.62 : 2.5) * H / units, d: units / (2 * TAN) };
     if (!cur || cur.blank) cur = want; ease = Math.min(1, ease + dt / 1.5); const k = ease >= 1 ? 1 : Math.min(1, .03 + ease * ease * .5); for (const q of 'xyd') cur[q] += (want[q] - cur[q]) * k;
     const el = isGift ? .34 : .2; cam.position.set(0, Math.sin(el) * cur.d - .1, Math.cos(el) * cur.d); cam.lookAt(0, isGift ? .25 : -.3, 0);
     cam.setViewOffset(W, H, W / 2 - cur.x, H / 2 - cur.y, W, H); cam.updateMatrixWorld();
