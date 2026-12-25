@@ -12,6 +12,30 @@ const Fireworks = (() => {
   return { start(ms) { if (calm) return; until = performance.now() + ms; if (on) return; on = true; const d = Math.min(devicePixelRatio || 1, 1.5); c.width = innerWidth * d; c.height = innerHeight * d; x.setTransform(d, 0, 0, d, 0, 0); last = performance.now(); next = 0; requestAnimationFrame(frame); }, stop() { until = 0; } };
 })();
 
+// Paper confetti in front of everything. pop() throws a handful from one spot, rain() lets it fall for a while.
+const Confetti = (() => {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, c = document.createElement('canvas'), x = c.getContext('2d'), all = [], hues = ['#ffe6ad', '#d62f45', '#1f8a70', '#3a66c4', '#ffffff', '#ffc24d'];
+  c.id = 'confetti'; c.setAttribute('aria-hidden', 'true'); document.body.append(c);
+  let until = 0, last = 0, on = false, owed = 0;
+  const add = (a, b, u, v, k) => { if (all.length < 320) all.push({ x: a, y: b, u, v, k: k || hues[Math.random() * 6 | 0], s: 5 + Math.random() * 7, r: Math.random() * 6.3, w: (Math.random() - .5) * 9, f: Math.random() * 6.3, t: 0 }); };
+  const frame = now => {
+    const dt = Math.min(.04, (now - last) / 1000); last = now; x.clearRect(0, 0, innerWidth, innerHeight);
+    if (now < until) for (owed += dt * 55; owed > 1; owed--) add(Math.random() * innerWidth, -20, (Math.random() - .5) * 60, 60 + Math.random() * 80);
+    for (let i = all.length; i--;) {
+      const p = all[i]; p.t += dt; if (p.t > 7 || p.y > innerHeight + 30) { all.splice(i, 1); continue; }
+      const d = Math.exp(-dt * 2.1); p.u *= d; p.v = p.v * d + 300 * dt; p.x += (p.u + Math.sin(p.t * 3 + p.f) * 38) * dt; p.y += p.v * dt; p.r += p.w * dt;
+      x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.scale(1, Math.cos(p.t * 7 + p.f)); x.globalAlpha = Math.min(1, (7 - p.t) * 1.500); x.fillStyle = p.k; x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .66); x.restore();
+    }
+    if (now < until || all.length) requestAnimationFrame(frame); else { x.clearRect(0, 0, innerWidth, innerHeight); on = false; }
+  };
+  const go = () => { if (on) return; on = true; const d = Math.min(devicePixelRatio || 1, 1.5); c.width = innerWidth * d; c.height = innerHeight * d; x.setTransform(d, 0, 0, d, 0, 0); last = performance.now(); requestAnimationFrame(frame); };
+  return {
+    pop(a, b, color, n = 60) { if (calm) return; for (let i = 0; i < n; i++) { const t = Math.random() * 6.283, v = 160 + Math.random() * 520; add(a, b, Math.cos(t) * v, Math.sin(t) * v - 220, i % 3 ? color : 0); } go(); },
+    rain(ms) { if (calm) return; until = performance.now() + ms; go(); },
+    stop() { until = 0; all.length = 0; },
+  };
+})();
+
 // Page motion: the opening, the letter, new name tags, and the sleigh that crosses the sky.
 // It only watches what the game puts on the page and never changes the game itself.
 (() => {

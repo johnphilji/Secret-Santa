@@ -128,7 +128,8 @@ const onGame = async was => {
   sync(); if (isDrawn()) loadGift();
   if (tale && game?.status !== 'revealed') tale.stop();
   if (game?.status === 'revealed' && was === 'drawn' && (me || isHost())) {
-    for (let i = 0; i < 40 && !ringOrder(); i++) await new Promise(r => setTimeout(r, 250));
+    // A phone on a weak signal keeps asking for a while
+    for (let i = 0; i < 160 && game?.status === 'revealed' && !ringOrder(); i++) { if (i % 8 === 7) sync(); await new Promise(r => setTimeout(r, 250)); }
     if (game?.status === 'revealed' && ringOrder()) { if ($('dlg').open) $('dlg').close(); return finale(); }
   }
   if (game?.status === 'drawn' && ['open', 'drawing'].includes(was) && (me || isHost())) {
@@ -147,7 +148,7 @@ const letters = who => [h('span', { style: 'position:absolute;opacity:0;pointer-
   return h('i', { 'aria-hidden': 'true', style: 'font-style:normal;display:inline-block' }, ...glyphs(w).map((c, i) => h('span', { style: `animation-delay:${.45 + (off + i) * .07}s` }, c)));
 })];
 const show = (title, text, who = '', more = '', acts = []) => { shown = true; document.body.classList.add('away'); $('sh').textContent = title; $('sp').textContent = text; $('more').replaceChildren(...[more].flat().filter(Boolean).map(m => m instanceof Node ? m : h('p', {}, m))); $('acts').replaceChildren(...acts); $('who').replaceChildren(...(who ? letters(who) : [])); $('who').classList.toggle('tall', /[^\u0000-\u024f]/.test(who)); };
-const back = () => { shown = false; document.body.classList.remove('away', 'tale'); Fireworks.stop(); Scene.mode('setup', $('hole')); };
+const back = () => { shown = false; document.body.classList.remove('away', 'tale'); Fireworks.stop(); Confetti.stop(); Scene.mode('setup', $('hole')); };
 const storm = async () => {
   if (playing) return; playing = true; if ($('dlg').open) $('dlg').close();
   show('Shaking the globe', 'It is happening for everyone right now.'); Scene.mode('storm', $('stage')); Scene.storm(true);
@@ -194,31 +195,51 @@ const ringOrder = () => {
 const guessKey = () => `guess-${user.uid}-${game.round}`;
 const placeRing = () => { const r = $('orb').getBoundingClientRect(), s = $('stage').getBoundingClientRect(), u = Math.min(r.height / 5.5, r.width / 5.2), d = u * 2.62 * 2.5, e = $('ring').style; e.width = e.height = d + 'px'; e.left = r.left - s.left + r.width / 2 - d / 2 + 'px'; e.top = r.height - 2.5 * u - d / 2 + 'px'; };
 addEventListener('resize', () => { if (tale) placeRing(); });
+// Keeps the phone's screen on during the show. Phones that cannot do this simply carry on.
+let awake = null;
+const stayAwake = async on => { try { if (on) awake = await navigator.wakeLock?.request('screen'); else { await awake?.release(); awake = null; } } catch {} };
+document.addEventListener('visibilitychange', () => { if (tale && !document.hidden) stayAwake(true); });
 const finale = async () => {
   const seq = ringOrder(); if (playing) return; if (!seq) return toast('Still loading. Try again in a moment.');
   let end; const stopped = new Promise(r => end = r), run = tale = { over: false, stop() { this.over = true; end(); } }, nap = ms => Promise.race([new Promise(r => setTimeout(r, ms)), stopped]);
-  playing = true; document.body.classList.add('tale'); const n = seq.length, arc = 240 / (n - 1), at = i => { const a = ((i === n ? 360 : i * arc) - 210) * Math.PI / 180; return [Math.cos(a) * 100, Math.sin(a) * 100].map(v => v.toFixed(2)); };
-  const person = id => players.find(p => p.id === id), size = n <= 12 ? 12 : n <= 24 ? 8 : 4.5, svg = (t, p, x = '') => `<${t} ${Object.entries(p).map(([k, v]) => `${k}="${v}"`).join(' ')}>${x}</${t}>`;
-  // Everyone sits on the part of the ring above the snow. The last gift closes the circle underneath it.
+  playing = true; stayAwake(true); document.body.classList.add('tale');
+  const n = seq.length, arc = 240 / (n - 1), deg = i => (i === n ? 360 : i * arc) - 210, at = i => { const a = deg(i) * Math.PI / 180; return [Math.cos(a) * 100, Math.sin(a) * 100].map(v => v.toFixed(2)); };
+  const person = id => players.find(p => p.id === id), hue = id => color(person(id)?.fam), size = n <= 12 ? 12 : n <= 24 ? 8 : 4.5, svg = (t, p, x = '') => `<${t} ${Object.entries(p).map(([k, v]) => `${k}="${v}"`).join(' ')}>${x}</${t}>`;
+  // Everyone sits on the part of the ring above the snow, as a question mark until their turn. The last gift closes the circle underneath it.
   $('ring').classList.remove('full');
-  $('ring').innerHTML = svg('circle', { class: 'base', r: 100, style: 'fill:none' }) + seq.map((a, i) => svg('path', { pathLength: 1, d: `M${at(i)}A100 100 0 ${i < n - 1 && arc > 180 ? 1 : 0} 1 ${at(i + 1)}` })).join('') + seq.map((a, i) => svg('g', { style: `--c:${color(person(a.id)?.fam)}` }, svg('circle', { cx: at(i)[0], cy: at(i)[1], r: size }) + (n <= 12 ? svg('text', { x: at(i)[0], y: at(i)[1], 'font-size': 13 }) : ''))).join('');
-  const paths = [...$('ring').querySelectorAll('path')], dots = [...$('ring').querySelectorAll('g')]; if (n <= 12) dots.forEach((d, i) => d.querySelector('text').textContent = glyphs(person(seq[i].id)?.name || '?')[0]);
-  const skip = () => h('button', { class: 'text', id: 'skip', onclick: () => run.stop() }, 'Skip'), step = Math.max(1300, Math.min(3400, 60000 / n)), guess = store.get(guessKey());
+  $('ring').innerHTML = svg('circle', { class: 'base', r: 100, style: 'fill:none' }) + seq.map((a, i) => svg('path', { pathLength: 1, d: `M${at(i)}A100 100 0 ${i < n - 1 && arc > 180 ? 1 : 0} 1 ${at(i + 1)}` })).join('') + seq.map((a, i) => svg('g', { class: 'dot hid', style: `--c:${hue(a.id)}` }, svg('circle', { cx: at(i)[0], cy: at(i)[1], r: size }) + (n <= 12 ? svg('text', { x: at(i)[0], y: at(i)[1], 'font-size': 13 }, '?') : ''))).join('')
+    + svg('g', { class: 'comet' }, Array.from({ length: 16 }, (_, k) => { const a = -k * 3.2 * Math.PI / 180; return svg('circle', { cx: (Math.cos(a) * 100).toFixed(2), cy: (Math.sin(a) * 100).toFixed(2), r: (6.5 * (1 - k / 17)).toFixed(2), style: `--o:${(1 - k / 16).toFixed(2)}` }); }).join('')) + svg('circle', { class: 'wave', r: size });
+  const paths = [...$('ring').querySelectorAll('path')], dots = [...$('ring').querySelectorAll('.dot')], comet = $('ring').querySelector('.comet'), wave = $('ring').querySelector('.wave');
+  const lift = i => { const d = dots[i % n]; d.classList.remove('hid'); d.classList.add('lit'); if (n <= 12) d.querySelector('text').textContent = glyphs(person(seq[i % n].id)?.name || '?')[0]; };
+  const skip = () => h('button', { class: 'text', id: 'skip', onclick: () => run.stop() }, 'Skip'), step = Math.max(2000, Math.min(5200, 75000 / n)), chase = Math.min(2100, step * .42), guess = store.get(guessKey()), tense = on => { document.body.classList.toggle('tense', on); Scene.storm(on); };
   scrollTo(0, 0); show('The big reveal', `${n} gifts, one secret circle.`, '', '', [skip()]); Scene.mode('setup', $('orb')); placeRing(); Sound.play('join');
-  await nap(3200);
+  await nap(2400);
+  for (const c of ['3', '2', '1']) { if (run.over) break; show('Ready?', '', c, '', [skip()]); $('who').classList.remove('count'); void $('who').offsetWidth; $('who').classList.add('count'); placeRing(); Sound.play('pop'); try { navigator.vibrate?.(40); } catch {} await nap(900); }
+  $('who').classList.remove('count'); if (!run.over) lift(0);
   for (let i = 0; i < n && !run.over; i++) {
-    const a = seq[i], g = person(a.id), t = person(a.toId), lines = [];
+    const a = seq[i], g = person(a.id), t = person(a.toId), lines = [], forMe = a.toId === user.uid, byMe = a.id === user.uid;
+    // First the giver, while a light races round the circle looking for the right cousin
+    show(`${label(g)} gave to`, '', '', '', [skip()]); placeRing(); dots.forEach((d, j) => d.classList.toggle('now', j === i)); tense(true); Sound.duck(.3, chase / 1000 + 1); if (!calm) Sound.play('charge', .8);
+    if (!calm) comet.animate([{ transform: `rotate(${deg(i)}deg)`, opacity: 1 }, { transform: `rotate(${deg(i + 1) + 720}deg)`, opacity: 1 }], { duration: chase, easing: 'cubic-bezier(.35,0,.25,1)' });
+    await nap(calm ? 700 : chase); Sound.hush('charge'); tense(false); if (run.over) break;
+    // Then the name
     if (twinOf(t || { id: a.toId, name: a.to })) lines.push(`${a.to} from the ${houseOf(t)} house.`);
-    if (a.id === user.uid) lines.push('That was you!');
-    if (a.toId === user.uid) lines.push(`${g?.name} was your Secret Santa.${guess ? guess === a.id ? ' You guessed right!' : ` You guessed ${person(guess)?.name || 'someone else'}.` : ''}`);
-    show(`${label(g)} gave to`, '', a.to, lines, [skip()]); placeRing(); dots.forEach((d, j) => d.classList.toggle('now', j === i || j === (i + 1) % n)); dots[i].classList.add('lit'); paths[i].classList.add('lit'); dots[(i + 1) % n].classList.add('lit');
-    Sound.play(a.toId === user.uid ? 'join' : 'pop'); if (a.toId === user.uid) Fireworks.start(1500);
-    await nap(a.toId === user.uid || a.id === user.uid ? Math.max(step, 4200) : step);
+    if (byMe) lines.push('That was you!');
+    if (forMe) lines.push(`${g?.name} was your Secret Santa.${guess ? guess === a.id ? ' You guessed right!' : ` You guessed ${person(guess)?.name || 'someone else'}.` : ''}`);
+    show(`${label(g)} gave to`, '', a.to, lines, [skip()]); placeRing(); lift(i + 1); paths[i].classList.add('lit'); dots.forEach((d, j) => d.classList.toggle('now', j === i || j === (i + 1) % n));
+    const [wx, wy] = at((i + 1) % n), spot = dots[(i + 1) % n].getBoundingClientRect(); wave.setAttribute('cx', wx); wave.setAttribute('cy', wy);
+    if (!calm) wave.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(6)', opacity: 0 }], { duration: 900, easing: 'ease-out' });
+    Confetti.pop(spot.left + spot.width / 2, spot.top + spot.height / 2, hue(a.toId), forMe ? 130 : 55); Sound.play(forMe ? 'unwrap' : 'join');
+    if (forMe) { Fireworks.start(2600); try { navigator.vibrate?.([80, 60, 200]); } catch {} }
+    await nap(forMe || byMe ? Math.max(step - chase, 4200) : step - chase);
   }
+  tense(false); Sound.hush('charge'); stayAwake(false); comet.getAnimations?.().forEach(x => x.cancel());
   const gone = !user || game?.status !== 'revealed'; playing = false; tale = null; if (gone) { if (shown) back(); return render(); }
-  [...paths, ...dots].forEach(e => { e.classList.add('lit'); e.classList.remove('now'); }); $('ring').classList.add('full');
+  dots.forEach((d, i) => { lift(i); d.classList.remove('now'); }); paths.forEach(p => p.classList.add('lit')); $('ring').classList.add('full');
+  if (!calm) comet.animate([{ transform: 'rotate(-210deg)', opacity: 1 }, { transform: 'rotate(150deg)', opacity: 1 }], { duration: 3600, iterations: Infinity });
   const santa = seq.find(a => a.toId === user.uid);
-  show('Merry Christmas', 'Every gift found its way home.', '', santa ? `${label(person(santa.id))} was your Secret Santa.` : '', [h('button', { class: 'white', id: 'shut', onclick: close }, 'Done'), h('button', { class: 'text', id: 'again', onclick: () => finale() }, 'Watch again')]); placeRing(); Sound.duck(.3, 5); Sound.play('unwrap'); Fireworks.start(8000);
+  if (!calm) { $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 1400); }
+  show('Merry Christmas', 'Every gift found its way home.', '', santa ? `${label(person(santa.id))} was your Secret Santa.` : '', [h('button', { class: 'white', id: 'shut', onclick: close }, 'Done'), h('button', { class: 'text', id: 'again', onclick: () => finale() }, 'Watch again')]); placeRing(); Sound.duck(.3, 5); Sound.play('unwrap'); Fireworks.start(12000); Confetti.rain(9000);
 };
 
 /* Signing in */

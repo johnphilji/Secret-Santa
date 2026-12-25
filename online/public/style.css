@@ -96,6 +96,11 @@ textarea{font:inherit;color:inherit;width:100%;min-height:84px;resize:vertical;b
 #ring .lit circle{opacity:1}#ring .now circle{transform:scale(1.350);stroke-width:2.500}
 #ring path{fill:none;stroke:#ffe6ad;stroke-width:2.600;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .9s cubic-bezier(.5,0,.2,1)}#ring path.lit{stroke-dashoffset:0;opacity:1}
 #ring .base{stroke:#fff;stroke-width:.8;stroke-dasharray:none;stroke-dashoffset:0;opacity:.3}
+#ring .hid circle{fill:#24474f}
+#ring .comet{opacity:0}#ring .comet circle{fill:#fff3cf;stroke:none;opacity:var(--o)}#ring .wave{fill:none;stroke:#ffe6ad;stroke-width:3;opacity:0;transform-box:fill-box;transform-origin:center}
+.tale .acts,.tale .acts .text{animation:none}#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#show::before{content:"";position:fixed;inset:0;background:radial-gradient(circle at 50% 46%,transparent 24%,#03141bd9 88%);opacity:0;transition:opacity .7s;pointer-events:none}.tense #show::before{opacity:1}#show>*{position:relative}
+#who.count{animation:beat .9s cubic-bezier(.2,1.500,.4,1) both}@keyframes beat{from{opacity:0;transform:scale(2.600)}45%{opacity:1;transform:none}80%{opacity:1}to{opacity:0;transform:scale(.7)}}
 #ring.full{animation:halo 2.200s ease-in-out infinite alternate}@keyframes halo{from{filter:drop-shadow(0 0 2px #ffe6ad)}to{filter:drop-shadow(0 0 9px #ffe6ad)}}
 
 /* Music button */
